@@ -286,9 +286,11 @@ export default async function handler(
       headers.set(sharedSadeCloudHeader, planningBudget > 2_100 ? sharedSadeCloudExtended : '1');
     // Vercel overwrites this header at its edge. Never forward a caller's
     // x-relay-client-ip header or an arbitrary proxy chain into account limits.
-    const platformIp = process.env.VERCEL
-      ? request.headers['x-vercel-forwarded-for']
-      : request.socket.remoteAddress;
+    // x-vercel-id covers a project that does not expose Vercel's system variables.
+    const platformIp =
+      process.env.VERCEL || request.headers['x-vercel-id']
+        ? request.headers['x-vercel-forwarded-for']
+        : request.socket.remoteAddress;
     if (typeof platformIp === 'string' && isIP(platformIp))
       headers.set('x-relay-client-ip', platformIp);
     for (const key of oauthPublic
