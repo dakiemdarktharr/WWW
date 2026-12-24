@@ -96,9 +96,15 @@ test('browser buyer creates a wallet, reviews Plus and pays the treasury', async
     write: false,
     outfile: 'checkout.js',
     jsx: 'automatic',
+    loader: { '.woff2': 'dataurl' },
+    external: ['/art/*'],
     define: { 'process.env.NODE_ENV': '"production"' },
   });
   const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.addInitScript(() => {
+    // Blank frames have no storage.
+    if (location.origin !== 'null') localStorage.setItem('kivuno-portal-locale', 'vi');
+  });
   const browserErrors: string[] = [];
   context.on('page', (page) => page.on('pageerror', (error) => browserErrors.push(error.message)));
   const writes: string[] = [];
@@ -167,11 +173,11 @@ test('browser buyer creates a wallet, reviews Plus and pays the treasury', async
   await page.goto(origin + '/billing');
   await expect(page.locator('.plan-banner')).toHaveCount(3);
   await expect(page.locator('.billing-auth')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Đăng nhập để xem gói của tôi' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.locator('.billing-auth')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await page.locator('.plan-banner--plus').hover();
-  await expect(page.locator('.plan-banner--plus .plan-banner-bottom')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.plan-banner--plus .plan-banner-action')).toHaveCSS('opacity', '1');
   await page.locator('.plan-banner--plus').click();
   await expect(page.getByRole('link', { name: 'Quên mật khẩu?' })).toHaveAttribute(
     'href',
@@ -218,7 +224,7 @@ test('browser buyer creates a wallet, reviews Plus and pays the treasury', async
   assert.equal(await fixtureToken.balanceOf(treasury.address), 2_000_000n);
   assert.equal(await fixtureToken.balanceOf(buyer), 0n);
   assert.equal(store.all('billingPayment').length, 1);
-  await expect(page.locator('.plan-banner--plus .plan-banner-bottom')).toHaveText('Gia hạn Plus');
+  await expect(page.locator('.plan-banner--plus .plan-banner-action')).toHaveText('Gia hạn Plus');
   await page.locator('.plan-banner--plus').click();
   await expect(page.getByRole('heading', { name: 'Gia hạn Plus' })).toBeVisible();
   assert.equal(writes.length, 1, 'Selecting renewal must not charge');
@@ -246,12 +252,12 @@ test('browser buyer creates a wallet, reviews Plus and pays the treasury', async
   await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   await page.getByRole('button', { name: 'Dùng thử 30 ngày · Max', exact: true }).click();
   await expect(page.locator('.billing-current strong')).toHaveText('Max · Dùng thử');
-  await expect(page.locator('.plan-banner--max .plan-banner-bottom')).toHaveText('Mua gói Max');
+  await expect(page.locator('.plan-banner--max .plan-banner-action')).toHaveText('Mua gói Max');
   await expect(
     page.getByRole('button', { name: 'Dùng thử 30 ngày · Max', exact: true }),
   ).toHaveCount(0);
   assert.equal(store.all('billingTrial').length, 1);
-  assert.equal(store.all('billingWallet').length, 1, 'The trial must not create a wallet');
+  assert.equal(store.all('billingWallet').length, 2, 'Each account binds one wallet at signup');
   assert.equal(writes.length, 2, 'The trial must not broadcast or charge');
   const screenshots = path.join(process.cwd(), '.local', 'billing-review');
   await mkdir(screenshots, { recursive: true });
@@ -265,7 +271,7 @@ test('browser buyer creates a wallet, reviews Plus and pays the treasury', async
     .screenshot({ path: path.join(screenshots, 'plans-dark.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   for (const tier of ['free', 'plus', 'max'])
-    await expect(page.locator(`.plan-banner--${tier} .plan-banner-bottom`)).toHaveCSS(
+    await expect(page.locator(`.plan-banner--${tier} .plan-banner-action`)).toHaveCSS(
       'opacity',
       '1',
     );

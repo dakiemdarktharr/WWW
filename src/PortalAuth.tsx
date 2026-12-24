@@ -392,18 +392,9 @@ export default function PortalAuth({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={spring}
         >
-          {user && (
-            <motion.div
-              className="ka-card-under"
-              aria-hidden="true"
-              initial={{ rotate: 0, y: 0 }}
-              animate={{ rotate: reducedMotion ? 0 : -3, y: -10 }}
-              transition={spring}
-            />
-          )}
           <div className="ka-surface">
             <header className="ka-header">
-              <img src="/kivuno.svg" alt="" width="34" height="34" />
+              <img src="/kivuno.svg" alt="" width="44" height="44" />
               <div className="ka-header-actions">
                 <motion.button
                   className="ka-icon"

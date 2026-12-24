@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import qrCode from 'qrcode-generator';
 import { api } from './api';
+import { dateLocale, tr } from './billing-text';
 
 type Plan = 'plus' | 'max';
 type Quote =
@@ -27,7 +28,7 @@ type Proof = {
   chainId: number;
   blockNumber: number;
 };
-const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format;
+const money = new Intl.NumberFormat(dateLocale(), { style: 'currency', currency: 'VND' }).format;
 const planName = (plan: Plan) => (plan === 'plus' ? 'Plus' : 'Max');
 function getOrder(id: string) {
   return api<Order>('/billing/bank/status', { id });
@@ -47,27 +48,27 @@ function Details({ order }: { order: Order }) {
   return (
     <dl className="billing-review-details">
       <div>
-        <dt>Ngân hàng</dt>
+        <dt>{tr('Ngân hàng')}</dt>
         <dd>{order.bankName}</dd>
       </div>
       <div>
-        <dt>Chủ tài khoản</dt>
+        <dt>{tr('Chủ tài khoản')}</dt>
         <dd>{order.accountName}</dd>
       </div>
       <div>
-        <dt>Số tài khoản thử</dt>
+        <dt>{tr('Số tài khoản thử')}</dt>
         <dd>
           <code>{order.accountNumber}</code>
         </dd>
       </div>
       <div>
-        <dt>Nội dung chuyển khoản</dt>
+        <dt>{tr('Nội dung chuyển khoản')}</dt>
         <dd>
           <code>{order.reference}</code>
         </dd>
       </div>
       <div>
-        <dt>Số tiền</dt>
+        <dt>{tr('Số tiền')}</dt>
         <dd>{money(order.amountVnd)}</dd>
       </div>
     </dl>
@@ -101,14 +102,17 @@ function BankForm({ order, done }: { order: Order; done: (paidOrder: Order) => v
   };
   return (
     <form className="billing-auth" onSubmit={submit}>
-      <h3>Ngân hàng mô phỏng</h3>
-      <p>Chuyển thử cho {order.accountName}. Thao tác này chỉ ghi vào sổ giao dịch cục bộ.</p>
+      <h3>{tr('Ngân hàng mô phỏng')}</h3>
+      <p>
+        {tr('Chuyển thử cho')} {order.accountName}
+        {tr('. Thao tác này chỉ ghi vào sổ giao dịch cục bộ.')}
+      </p>
       <label className="billing-field">
-        Tài khoản nhận
+        {tr('Tài khoản nhận')}
         <input required value={recipient} onChange={(e) => setRecipient(e.target.value)} />
       </label>
       <label className="billing-field">
-        Số tiền (VND)
+        {tr('Số tiền (VND)')}
         <input
           required
           type="number"
@@ -119,7 +123,7 @@ function BankForm({ order, done }: { order: Order; done: (paidOrder: Order) => v
         />
       </label>
       <label className="billing-field">
-        Nội dung chuyển khoản
+        {tr('Nội dung chuyển khoản')}
         <input required value={reference} onChange={(e) => setReference(e.target.value)} />
       </label>
       {error && (
@@ -128,7 +132,7 @@ function BankForm({ order, done }: { order: Order; done: (paidOrder: Order) => v
         </p>
       )}
       <button className="billing-primary" disabled={busy} type="submit">
-        Xác nhận chuyển thử
+        {tr('Xác nhận chuyển thử')}
       </button>
     </form>
   );
@@ -228,25 +232,31 @@ export function BankCheckout({
       )}
       {bankId && error && !order && (
         <a className="billing-switch" href="/billing">
-          Trở về Kivuno
+          {tr('Trở về Kivuno')}
         </a>
       )}
-      {!config && !error && <p role="status">Đang tải giá gói…</p>}
+      {!config && !error && <p role="status">{tr('Đang tải giá gói…')}</p>}
       {config && !config.available && (
-        <p className="billing-alert">Chuyển khoản mô phỏng chỉ mở trong bản demo cục bộ.</p>
+        <p className="billing-alert">{tr('Chuyển khoản mô phỏng chỉ mở trong bản demo cục bộ.')}</p>
       )}
       {config?.available && !bankId && (!order || order.status === 'expired') && (
-        <div className="bank-plan-list" role="group" aria-label="Chọn gói">
+        <div className="bank-plan-list" role="group" aria-label={tr('Chọn gói')}>
           <button
             type="button"
             className="billing-secondary bank-plan"
-            aria-label={'Tạo mã QR cho gói ' + planName(quotedPlan)}
+            aria-label={tr('Tạo mã QR cho gói ') + planName(quotedPlan)}
             disabled={busy}
             onClick={() => void run(() => choose(quotedPlan))}
           >
-            <strong>Tạo mã QR cho gói {planName(quotedPlan)}</strong>
-            <span>{quotedPlan === 'plus' ? 2 : 6} test USDC / 30 ngày</span>
-            <small>{money(quotedPlan === 'plus' ? config.plusVnd : config.maxVnd)} mô phỏng</small>
+            <strong>
+              {tr('Tạo mã QR cho gói')} {planName(quotedPlan)}
+            </strong>
+            <span>
+              {quotedPlan === 'plus' ? 2 : 6} {tr('test USDC / 30 ngày')}
+            </span>
+            <small>
+              {money(quotedPlan === 'plus' ? config.plusVnd : config.maxVnd)} {tr('mô phỏng')}
+            </small>
           </button>
         </div>
       )}
@@ -257,35 +267,39 @@ export function BankCheckout({
               <BankForm key={order.id} order={order} done={update} />
             ) : (
               <>
-                <h3>Chuyển khoản thử cho gói {planName(order.plan)}</h3>
+                <h3>
+                  {tr('Chuyển khoản thử cho gói')} {planName(order.plan)}
+                </h3>
                 <strong className="bank-total">{money(order.amountVnd)}</strong>
                 {image && (
                   <img
                     className="bank-qr"
                     src={image}
-                    alt="Mã QR mở ngân hàng mô phỏng cho đơn này"
+                    alt={tr('Mã QR mở ngân hàng mô phỏng cho đơn này')}
                   />
                 )}
                 <p>
-                  QR mở bản mô phỏng trên máy chạy Kivuno. Bạn có thể mở trực tiếp bằng nút bên
-                  dưới.
+                  {tr(
+                    'QR mở bản mô phỏng trên máy chạy Kivuno. Bạn có thể mở trực tiếp bằng nút bên dưới.',
+                  )}
                 </p>
                 <a className="billing-primary" href={bankUrl(order.id)}>
-                  Mở ngân hàng mô phỏng
+                  {tr('Mở ngân hàng mô phỏng')}
                 </a>
                 <Details order={order} />
                 <p>
-                  Đơn dùng mức minh họa {money(order.rateVndPerUsdc)} / USDC. Hiệu lực đến{' '}
-                  {new Date(order.expiresAt).toLocaleTimeString('vi-VN')}.
+                  {tr('Đơn dùng mức minh họa')} {money(order.rateVndPerUsdc)}{' '}
+                  {tr('/ USDC. Hiệu lực đến')}{' '}
+                  {new Date(order.expiresAt).toLocaleTimeString(dateLocale())}.
                 </p>
               </>
             ))}
           {order.status === 'expired' && (
-            <p role="status">Đơn đã hết hạn. Hãy chọn gói để tạo đơn mới.</p>
+            <p role="status">{tr('Đơn đã hết hạn. Hãy chọn gói để tạo đơn mới.')}</p>
           )}
           {order.status === 'paid' && (
             <>
-              <h3>Đã ghi nhận chuyển khoản thử</h3>
+              <h3>{tr('Đã ghi nhận chuyển khoản thử')}</h3>
               <p>
                 {planName(order.plan)} · {money(order.amountVnd)} · {order.reference}
               </p>
@@ -298,7 +312,7 @@ export function BankCheckout({
                     void run(async () => {
                       const receipt = await api<Proof>('/billing/bank/proof', { id: order.id });
                       if (!receipt.verified || receipt.chainId !== 31337)
-                        throw Error('Chưa xác minh được biên nhận cục bộ.');
+                        throw Error(tr('Chưa xác minh được biên nhận cục bộ.'));
                       setProof(receipt);
                       setFujiHash('');
                       try {
@@ -323,17 +337,17 @@ export function BankCheckout({
                     })
                   }
                 >
-                  Kiểm chứng biên nhận
+                  {tr('Kiểm chứng biên nhận')}
                 </button>
               )}
               {proof && (
                 <div className="bank-proof" role="status">
-                  <strong>Đã kiểm chứng trên EVM cục bộ</strong>
+                  <strong>{tr('Đã kiểm chứng trên EVM cục bộ')}</strong>
                   <p>
                     Chain {proof.chainId} · Block {proof.blockNumber}
                   </p>
                   <code>{proof.txHash}</code>
-                  <p>Mã cam kết</p>
+                  <p>{tr('Mã cam kết')}</p>
                   <code>{proof.commitment}</code>
                   {fujiHash && (
                     <p>
@@ -342,7 +356,7 @@ export function BankCheckout({
                         target="_blank"
                         rel="noreferrer"
                       >
-                        Đối chiếu biên nhận của gói {planName(order.plan)} trên Fuji
+                        {tr('Đối chiếu biên nhận của gói')} {planName(order.plan)} {tr('trên Fuji')}
                       </a>
                     </p>
                   )}
@@ -352,7 +366,7 @@ export function BankCheckout({
           )}
           {bankId && (
             <a className="billing-switch" href={'/billing?receipt=' + encodeURIComponent(order.id)}>
-              Trở về Kivuno
+              {tr('Trở về Kivuno')}
             </a>
           )}
         </section>

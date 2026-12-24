@@ -11,6 +11,10 @@ if (process.env.KIVUNO_RUN_FUJI_SMOKE !== '1') {
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.addInitScript(() => {
+    // Blank frames have no storage.
+    if (location.origin !== 'null') localStorage.setItem('kivuno-portal-locale', 'vi');
+  });
   const page = await context.newPage();
   const timeout = 45_000;
   context.setDefaultTimeout(timeout);

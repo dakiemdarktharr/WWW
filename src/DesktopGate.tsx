@@ -4,7 +4,7 @@ import App from './App';
 import { resetApiSession } from './api';
 import type { DesktopStatus, DesktopUpdateProgress, DesktopUpdateStatus } from './desktop';
 import DesktopTitleBar from './TitleBar';
-import './portal.css';
+import './desktop-gate.css';
 import ConnectionProgress from './ConnectionProgress';
 import { useWorkspaceTheme } from './WorkspaceTheme';
 

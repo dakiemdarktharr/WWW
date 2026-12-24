@@ -3,7 +3,7 @@ import { usePortalLocale } from './PortalLocale';
 import type { TitleScene } from './puffy-title-scene';
 import './puffy-title.css';
 
-export default function PuffyTitle({ iteration }: { iteration: number }) {
+export default function PuffyTitle({ onSettled }: { onSettled?: () => void }) {
   const { locale } = usePortalLocale();
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<TitleScene | null>(null);
@@ -40,8 +40,8 @@ export default function PuffyTitle({ iteration }: { iteration: number }) {
   }, []);
 
   useEffect(() => {
-    scene.current?.reset();
-  }, [iteration]);
+    if (state !== 'loading') onSettled?.();
+  }, [state]);
 
   return (
     <div className="kp-puffy-title" data-title-state={state}>

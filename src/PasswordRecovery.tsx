@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowUpRight, Check, Loader2 } from 'lucide-react';
 import { usePortalLocale } from './PortalLocale';
-import './password-recovery.css';
 
 export default function PasswordRecovery({
   reset = false,

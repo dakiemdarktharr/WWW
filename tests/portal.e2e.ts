@@ -83,10 +83,17 @@ const start = await app.inject({
 assert.equal(start.statusCode, 200, start.body);
 const grant = start.json();
 let portalClient = 0;
-async function routePortal(context: BrowserContext, available = false) {
+async function routePortal(context: BrowserContext, available = false, locale?: 'vi') {
   // Separate simulated devices must not share one fallback IP's auth rate budget.
   const clientIp = `192.0.2.${++portalClient}`;
   context.setDefaultTimeout(15000);
+  if (locale)
+    await context.addInitScript(() => {
+      // Blank frames have no storage.
+      if (location.origin === 'null') return;
+      localStorage.getItem('kivuno-portal-locale') ??
+        localStorage.setItem('kivuno-portal-locale', 'vi');
+    });
   context.on('page', (page) => page.on('pageerror', (error) => errors.push(error.message)));
   await context.route(`${origin}/**`, async (route) => {
     const request = route.request(),
@@ -157,6 +164,7 @@ async function routePortal(context: BrowserContext, available = false) {
           [
             '/',
             '/billing',
+            '/updates',
             '/claude/guide',
             '/claude/privacy',
             '/forgot-password',
@@ -199,24 +207,20 @@ try {
       ).recordPortalCspViolation(event.violatedDirective);
     });
   });
-  await page.goto(origin + '/#updates');
-  await expect
-    .poll(() => page.locator('#updates').evaluate((section) => section.getBoundingClientRect().top))
-    .toBeGreaterThanOrEqual(0);
-  await expect
-    .poll(() => page.locator('#updates').evaluate((section) => section.getBoundingClientRect().top))
-    .toBeLessThan(200);
-  const latestPatch = page.locator('#updates details').first();
-  await expect(latestPatch).toHaveAttribute('open', '');
-  await latestPatch.locator('summary').focus();
-  await page.keyboard.press('Enter');
-  await expect(latestPatch).not.toHaveAttribute('open', '');
-  await page.keyboard.press('Space');
-  await expect(latestPatch).toHaveAttribute('open', '');
-  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  const heading = page.getByRole('heading', { name: 'Kivuno', exact: true });
-  await expect(heading).toBeVisible();
-  await expect(heading).toHaveText('Kivuno');
+  // Default language, one headline, and the opening screen that lets go of the page.
+  await page.goto(origin);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('.kv-loader')).toBeVisible();
+  await expect(page.locator('.kv-loader')).toHaveCount(0, { timeout: 20000 });
+  const heading = page.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveCount(1);
+  await expect(heading).toHaveText('Your AI coding agents, working as one team.');
+  const bar = page.locator('.kv-nav');
+  const pages = page.getByRole('navigation', { name: 'Pages' });
+  await expect(pages.getByRole('link')).toHaveText(['How it works', 'Chat', 'Plans', 'Updates']);
+  await expect(page.locator('.kv-track')).toHaveAttribute('data-track', 'ready');
+  await expect(page.locator('.kv-track canvas')).toBeVisible();
+
   const title = page.locator('.kp-puffy-title');
   const titleStage = page.locator('.kp-puffy-stage');
   // Leave time for Chromium to paint the final frame on software WebGL runners.
@@ -226,13 +230,6 @@ try {
   await expect(titleStage).toHaveAttribute('data-rotation', '0.0000,0.0000');
   const titleBox = await titleStage.boundingBox();
   assert.ok(titleBox);
-  await titleStage.focus();
-  await expect(titleStage).toHaveCSS('outline-style', 'none');
-  await expect(
-    page.locator(
-      '.kp-puffy-reset, .kp-puffy-hint, .kp-hero-meta, .kp-hero-caption, .kp-feature:not(.sade) .kp-feature-copy > p',
-    ),
-  ).toHaveCount(0);
   await page.mouse.move(titleBox.x + titleBox.width * 0.29, titleBox.y + titleBox.height * 0.22);
   await page.mouse.down();
   await expect
@@ -272,13 +269,12 @@ try {
   await page.keyboard.press('Home');
   await page.keyboard.up('ArrowLeft');
   await expectTitleReturn(titleStage).toHaveAttribute('data-rotation', '0.0000,0.0000');
-  await expect(page.getByRole('button', { name: 'Windows chưa có bản tải' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Linux chưa có bản tải' })).toBeDisabled();
-  await expect(
-    page.getByRole('button', { name: /macOS.*(chưa có bản tải|download not available)/i }),
-  ).toBeDisabled();
-  await expect(page.getByRole('link', { name: /Tải Kivuno/ })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0);
+
+  // The big letters are Coiny, whose Vietnamese subset must cover every diacritic.
+  await mkdir('.local', { recursive: true });
+  await bar.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'vi');
+  await expect(heading).toHaveText('Các AI lập trình, cùng một đội.');
   await page.evaluate(() => document.fonts.ready);
   const cdp = await context.newCDPSession(page);
   await cdp.send('DOM.enable');
@@ -286,294 +282,205 @@ try {
   const dom = await cdp.send('DOM.getDocument');
   const vietnameseHeading = await cdp.send('DOM.querySelector', {
     nodeId: dom.root.nodeId,
-    selector: '#demo-plan h3',
+    selector: '#handoff-title',
   });
   const renderedFonts = await cdp.send('CSS.getPlatformFontsForNode', {
     nodeId: vietnameseHeading.nodeId,
   });
   assert.ok(
-    renderedFonts.fonts.some((font) => /Geist/i.test(font.familyName) && font.glyphCount > 0),
-    'Vietnamese heading uses real Geist glyphs.',
+    renderedFonts.fonts.some((font) => /Coiny/i.test(font.familyName) && font.glyphCount > 0),
+    'Vietnamese headings use real Coiny glyphs.',
   );
   assert.ok(
-    renderedFonts.fonts.every((font) => /Geist/i.test(font.familyName) || font.glyphCount === 0),
+    renderedFonts.fonts.every((font) => /Coiny/i.test(font.familyName) || font.glyphCount === 0),
     'Vietnamese diacritics do not fall back to a different font.',
   );
   await cdp.detach();
-  await mkdir('.local', { recursive: true });
+  await bar.getByRole('button', { name: 'Switch to English' }).click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await page.screenshot({ path: '.local/kivuno-hero-desktop.png' });
-  const menu = page.getByRole('navigation', { name: 'Menu Kivuno' });
-  const stories = page.locator('[data-story]');
-  await expect(stories).toHaveCount(3);
-  assert.deepEqual(
-    await stories.evaluateAll((items) => items.map((item) => item.getAttribute('data-story'))),
-    ['plan', 'handoff', 'review'],
+
+  // The relay: pick a goal, run Ari dry, approve. Everything that happened stays happened.
+  const center = (selector: string) =>
+    page
+      .locator(selector)
+      .evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const storyApiCalls = apiCalls.length;
+  await pages.getByRole('link', { name: 'How it works' }).click();
+  await expect(page.locator('.kv-plan')).toBeInViewport();
+  await expect(pages.getByRole('link', { name: 'How it works' })).toHaveAttribute(
+    'aria-current',
+    'true',
   );
-  await expect(page.getByRole('tablist')).toHaveCount(0);
-  await expect(page.getByText('UniHack / Aurora', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('3 Codex online · Bạn dẫn đội', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Xem tất cả tin nhắn' })).toHaveCount(0);
-  async function storyProgress(name: string, progress: number) {
-    await page.locator('[data-story="' + name + '"]').evaluate((element, value) => {
-      const top = element.getBoundingClientRect().top + scrollY;
-      scrollTo({
-        top:
-          top -
-          innerHeight * 0.75 +
-          (element.getBoundingClientRect().height - innerHeight * 0.15) * value,
-        behavior: 'instant',
-      });
-    }, progress);
-  }
-  const plan = page.locator('#demo-plan');
-  const planMessages = plan.locator('[data-scroll-message]');
-  await storyProgress('plan', 0.02);
-  await expect(planMessages.first()).toHaveCSS('opacity', '0');
-  await storyProgress('plan', 0.4);
-  await expect(planMessages.first()).toHaveCSS('opacity', '1');
-  await expect(planMessages.nth(3)).toHaveCSS('opacity', '0');
-  await page.screenshot({ path: '.local/kivuno-scroll-plan-mid.png' });
-  await storyProgress('plan', 0.85);
-  await expect(planMessages.last()).toHaveCSS('opacity', '1');
-  await storyProgress('plan', 0.2);
-  await expect(planMessages.last()).toHaveCSS('opacity', '0');
-  await expect(planMessages.first()).toHaveCSS('opacity', '1');
-  await expect(menu).toHaveClass(/is-docked/);
-  await expect
-    .poll(async () => {
-      const dock = await menu.boundingBox();
-      return Boolean(dock && dock.y < 80 && Math.abs(dock.x + dock.width / 2 - 720) < 4);
-    })
-    .toBe(true);
-  await storyProgress('plan', 0.85);
-  await expect(planMessages.last()).toHaveCSS('opacity', '1');
-  await plan.getByRole('button', { name: 'Sessions', exact: true }).click();
-  await storyProgress('plan', 0.5);
-  await expect(page.getByLabel('Graph session minh họa')).toBeVisible();
-  await page.getByRole('button', { name: 'Session Tests của Ari' }).click();
-  await expect(page.locator('.kp-session-selected')).toContainText('Tests · Ari');
-  await plan.getByRole('button', { name: 'Sessions', exact: true }).click();
-  await plan.getByRole('button', { name: 'Đã hiểu', exact: true }).first().click();
-  await expect(plan.getByRole('button', { name: 'Đã hiểu', exact: true }).first()).toHaveAttribute(
+  const goals = page.getByRole('group', { name: 'Pick a sample goal' });
+  await goals.getByRole('button', { name: 'A shop checkout' }).click();
+  await expect(goals.getByRole('button', { name: 'A shop checkout' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  for (const name of ['handoff', 'review']) {
-    await storyProgress(name, 0.85);
-    await expect(page.locator('#demo-' + name + ' [data-scroll-message]').last()).toHaveCSS(
-      'opacity',
-      '1',
-    );
-    await page.screenshot({ path: '.local/kivuno-scroll-' + name + '.png' });
-    await storyProgress(name, 0.05);
-    await expect(page.locator('#demo-' + name + ' [data-scroll-message]').last()).toHaveCSS(
-      'opacity',
-      '0',
-    );
-  }
-  await page.locator('.kp-features').scrollIntoViewIfNeeded();
-  const sadeFeature = page.locator('#sade');
-  await expect(page.getByRole('link', { name: 'Cách Sade điều phối' })).toHaveAttribute(
-    'href',
-    '#sade',
-  );
-  await expect(
-    sadeFeature.getByRole('list', { name: 'Các bước Sade điều phối' }).getByRole('listitem'),
-  ).toHaveCount(3);
-  const sadeDownload = sadeFeature.getByRole('button', { name: 'Tải Kivuno để dùng Sade' });
-  await sadeDownload.click();
-  await expect(page.getByRole('dialog', { name: 'Tải Kivuno' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(sadeDownload).toBeFocused();
-  await page.screenshot({ path: '.local/kivuno-features-desktop.png' });
-  await menu.getByRole('button', { name: 'Switch to English' }).click();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(
-    sadeFeature.getByRole('heading', { name: 'Coordinate projects with Sade' }),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Read all messages' })).toHaveCount(0);
-  await expect(page.getByText('Scroll to follow', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Divide the work', exact: true })).toHaveCount(1);
-  await expect(page.getByRole('heading', { name: 'Hand off', exact: true })).toHaveCount(1);
-  await expect(
-    page.getByRole('heading', { name: 'Refine together. You approve.', exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    plan.getByText('/goal Build a research assistant for UniHack.', { exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    page
-      .locator('#demo-handoff')
-      .getByText('49% usage left. I’ve paused new work.', { exact: true }),
-  ).toHaveCount(1);
-  await expect(
-    page
-      .locator('#demo-review')
-      .getByText('Demo finding: the admin route is missing an authorization check.', {
-        exact: true,
-      }),
-  ).toHaveCount(1);
-  await storyProgress('review', 0.8);
-  await page.screenshot({ path: '.local/kivuno-scroll-english.png' });
-  await menu.getByRole('button', { name: 'Sign up', exact: true }).click();
-  const englishAuth = page.getByRole('dialog');
-  await expect(englishAuth).toHaveAccessibleName('Create account');
-  await englishAuth.getByLabel('Your name').fill('Language check');
-  await expect(page.locator('.ka-content')).toHaveCSS('opacity', '1');
-  await page.screenshot({ path: '.local/kivuno-auth-desktop.png' });
-  await englishAuth.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
-  await expect(englishAuth.getByLabel('Tên của bạn')).toHaveValue('Language check');
-  await englishAuth.getByRole('button', { name: 'Switch to English' }).click();
-  await englishAuth.getByRole('button', { name: 'Close sign-in' }).click();
-  const themeToggle = menu.getByRole('button', { name: 'Dark appearance' });
-  await expect(themeToggle).toHaveAttribute('aria-pressed', 'false');
-  await themeToggle.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
-  await expect(themeToggle).toHaveAttribute('aria-pressed', 'true');
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
+  await expect(goals.locator('[aria-pressed="true"]')).toHaveCount(1);
+  await page.screenshot({ path: '.local/kivuno-story-plan.png' });
+  await center('.kv-lanes');
+  await expect(page.locator('.kv-lanes li')).toHaveCount(3);
+  await center('.kv-handoff .kv-copy');
+  const usage = page.getByRole('slider', { name: /Ari’s usage left/ });
+  await usage.focus();
+  await page.keyboard.press('End');
+  await expect(page.locator('.kv-holder')).not.toContainText('Nova');
+  await usage.fill('40');
+  await expect(page.locator('.kv-usage b')).toHaveText('40%');
+  await expect(page.locator('.kv-holder')).toContainText('Nova');
+  await page.screenshot({ path: '.local/kivuno-story-handoff.png' });
+  await center('.kv-gate .kv-copy');
+  await page.getByRole('button', { name: 'Approve and merge' }).click();
+  const merged = page.getByRole('button', { name: 'Approved and merged' });
+  await expect(merged).toBeDisabled();
+  await page.screenshot({ path: '.local/kivuno-story-gate.png' });
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await expect(title).toHaveAttribute('data-title-state', 'ready', { timeout: 20000 });
-  await page.screenshot({ path: '.local/kivuno-hero-desktop-dark.png' });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect
-    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    .toBe(true);
-  await page.screenshot({ path: '.local/kivuno-hero-mobile-dark.png' });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(menu.getByRole('button', { name: 'Log in', exact: true })).toBeVisible();
-  await menu.getByRole('button', { name: 'Log in', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Log in', exact: true })).toBeVisible();
-  await expect(page.locator('.ka-overlay')).toBeVisible();
-  await page.screenshot({ path: '.local/kivuno-auth-dark.png' });
-  await page.keyboard.press('Escape');
-  await page.goto(origin + '/art/photo-credits.html');
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('A forest of real photographs.');
-  await page.goto(origin);
-  await page.evaluate(() => {
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (keyframes, options) {
-      const animation = animate.call(this, keyframes, options);
-      const first = (animation.effect as KeyframeEffect | null)?.getKeyframes()[0];
-      if (this.classList.contains('kp-route-slat') && first?.transform === 'scaleY(1)') {
-        animation.pause();
-        document.documentElement.dataset.testPausedRouteReveal = 'true';
-        Element.prototype.animate = animate;
-      }
-      return animation;
-    };
-  });
-  await page.getByRole('link', { name: 'Kivuno plans', exact: true }).click();
-  await expect(page.locator('.kp-route-blinds')).toHaveCount(1);
-  await expect(page).toHaveURL(origin + '/billing');
-  await expect(page.locator('html')).toHaveAttribute('data-test-paused-route-reveal', 'true');
-  await expect(page.locator('.kp-route-blinds')).toHaveCount(0);
-  await expect(page.locator('.plan-banner')).toHaveCount(3);
-  await expect(page.locator('.billing-auth')).toHaveCount(0);
-  await expect(page.locator('[data-theme-toggle]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
-  await page.goBack();
-  await expect(page).toHaveURL(origin);
-  await expect(page.locator('.kp-route-blinds')).toHaveCount(0);
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
-  await menu.getByRole('button', { name: 'Dark appearance' }).click();
-  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'light');
-  await expect(
-    page.getByRole('button', { name: 'Windows download not available', exact: true }),
-  ).toBeDisabled();
-  await menu.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
-  const guide = page.locator('#workflow');
-  await guide.scrollIntoViewIfNeeded();
-  await expect(guide.getByRole('heading', { name: 'Từ ý tưởng đến cùng làm.' })).toBeVisible();
-  await expect(guide.getByRole('tab')).toHaveCount(0);
-  const demoMessages = guide.locator('[data-demo-message]');
-  await expect(guide.getByRole('button', { name: 'Phát lại mô phỏng' })).toHaveCount(0);
-  const demoSend = guide.getByRole('button', { name: 'Gửi tin nhắn mô phỏng' });
-  const demoInput = guide.getByRole('textbox', { name: 'Tin nhắn mô phỏng' });
-  const demoApiCalls = apiCalls.length;
+  await center('.kv-gate .kv-copy');
+  await expect(merged).toBeDisabled();
+  assert.equal(apiCalls.length, storyApiCalls, 'The story never calls real services.');
+
+  // The sample chat.
+  await pages.getByRole('link', { name: 'Chat' }).click();
+  const chat = page.locator('#chat');
+  await expect(chat).toBeInViewport();
+  const demoMessages = chat.locator('[data-demo-message]');
+  const demoSend = chat.getByRole('button', { name: 'Send demo message' });
+  const demoInput = chat.getByRole('textbox', { name: 'Demo message' });
   await expect(demoSend).toBeDisabled();
-  await expect(guide.locator('[data-demo-message="goal-1"]')).toBeVisible({ timeout: 30000 });
-  await expect(guide.locator('[data-demo-message="plan-1"]')).toBeVisible({ timeout: 5000 });
-  await expect(guide.locator('[data-demo-message="plan-1"]')).toHaveCSS('opacity', '1');
-  await guide.getByRole('button', { name: 'Tạm dừng mô phỏng' }).click();
+  await expect(
+    chat.locator('[data-demo-message="goal-1"], [data-demo-message="goal-0"]').first(),
+  ).toBeVisible({ timeout: 30000 });
+  await chat.getByRole('button', { name: 'Pause demo' }).click();
   const pausedCount = await demoMessages.count();
   await page.waitForTimeout(3300);
   await expect(demoMessages).toHaveCount(pausedCount);
   await demoInput.fill('   ');
   await expect(demoSend).toBeDisabled();
-  await demoInput.fill('Kiểm tra thêm các trạng thái bàn phím nhé.');
+  await demoInput.fill('Check the keyboard states too.');
   await page.keyboard.press('Enter');
-  await expect(guide.locator('[data-demo-message="local-1"]')).toContainText(
-    'Kiểm tra thêm các trạng thái bàn phím nhé.',
+  await expect(chat.locator('[data-demo-message="local-1"]')).toContainText(
+    'Check the keyboard states too.',
   );
-  await expect(guide.locator('[data-demo-message="reply-1"]')).toContainText('Sade');
+  await expect(chat.locator('[data-demo-message="reply-1"]')).toBeVisible();
   await expect(demoInput).toHaveValue('');
   await expect(demoInput).toBeFocused();
-  await expect(demoSend).toBeDisabled();
-  await expect(guide.getByRole('button', { name: 'Tiếp tục mô phỏng' })).toBeVisible();
-  await menu.getByRole('button', { name: 'Switch to English' }).click();
-  await expect(guide.getByRole('log', { name: 'Demo conversation' })).toBeVisible();
-  await expect(guide.locator('[data-demo-message="local-1"]')).toContainText(
-    'Kiểm tra thêm các trạng thái bàn phím nhé.',
+  await expect(chat.getByRole('button', { name: 'Resume demo' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  await expect(chat.locator('[data-demo-message="local-1"]')).toContainText(
+    'Check the keyboard states too.',
   );
-  await expect(guide.getByRole('button', { name: 'Resume demo' })).toBeVisible();
-  await menu.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
-  await expect(demoMessages.last()).toHaveCSS('opacity', '1');
+  await expect(chat.getByRole('log', { name: 'Cuộc trò chuyện mô phỏng' })).toBeVisible();
+  await bar.getByRole('button', { name: 'Switch to English' }).click();
   await page.screenshot({ path: '.local/kivuno-group-chat-interaction.png' });
-  await guide.getByRole('button', { name: 'Tiếp tục mô phỏng' }).click();
-  await expect(guide.getByRole('button', { name: 'Tạm dừng mô phỏng' })).toBeVisible();
-  assert.equal(apiCalls.length, demoApiCalls, 'The scripted group chat never calls real services.');
-  const downloadOpener = menu.getByRole('button', { name: 'Tải app', exact: true });
+  await chat.getByRole('button', { name: 'Resume demo' }).click();
+  await expect(chat.getByRole('button', { name: 'Pause demo' })).toBeVisible();
+  assert.equal(apiCalls.length, storyApiCalls, 'The scripted chat never calls real services.');
+
+  // Downloads: an unpublished release is never offered as a working link.
+  await expect(page.locator('a[href^="/downloads/"]')).toHaveCount(0);
+  const downloadOpener = bar.getByRole('button', { name: 'Download', exact: true });
   await downloadOpener.click();
-  const downloads = page.getByRole('dialog', { name: 'Tải Kivuno' });
-  await expect(downloads.getByRole('button', { name: 'Windows chưa có bản tải' })).toBeDisabled();
-  await expect(
-    downloads.getByRole('button', { name: /macOS.*(chưa có bản tải|download not available)/i }),
-  ).toBeDisabled();
-  await downloads.getByText('Thông tin bản cài', { exact: true }).click();
-  await expect(downloads.getByText('Windows x64 · Chưa ký chứng chỉ')).toBeVisible();
+  const downloads = page.getByRole('dialog', { name: 'Download Kivuno' });
+  await expect(downloads.locator('.kv-installers button:disabled')).toHaveCount(3);
+  await expect(downloads.locator('.kv-installers a')).toHaveCount(0);
+  await downloads.locator('summary').click();
+  await expect(downloads.getByText(/Windows x64/)).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(downloads).toHaveCount(0);
   await expect(downloadOpener).toBeFocused();
-  await menu.getByRole('button', { name: 'Kivuno — về màn hình đầu' }).click();
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
-  await expect(heading).toBeFocused();
-  await expect(page.locator('.kp-pixel-curtain')).toHaveCount(0);
-  const loginOpener = menu.getByRole('button', { name: 'Đăng nhập', exact: true });
+
+  // Sign-in keeps the keyboard inside and what was typed when the language changes.
+  const loginOpener = bar.getByRole('button', { name: 'Sign in', exact: true });
   await loginOpener.click();
-  const keyboardDialog = page.getByRole('dialog');
-  await keyboardDialog.getByLabel('Email', { exact: true }).waitFor();
+  const keyboardDialog = page.getByRole('dialog', { name: 'Log in', exact: true });
+  await keyboardDialog.getByLabel('Email', { exact: true }).fill('language@example.com');
   await expect(page.locator('#root')).toHaveAttribute('inert', '');
-  await keyboardDialog.getByRole('button', { name: 'Đóng đăng nhập' }).focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(keyboardDialog.getByRole('button', { name: 'Chủ workspace cũ' })).toBeFocused();
+  await page.locator('.ka-content').screenshot({ path: '.local/kivuno-auth-desktop.png' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  const vietnameseDialog = page.getByRole('dialog', { name: 'Đăng nhập', exact: true });
+  await expect(vietnameseDialog.getByLabel('Email', { exact: true })).toHaveValue(
+    'language@example.com',
+  );
+  await vietnameseDialog.getByRole('button', { name: 'Switch to English' }).click();
+  await keyboardDialog.getByRole('button', { name: 'Existing workspace owner' }).focus();
   await page.keyboard.press('Tab');
-  await expect(keyboardDialog.getByRole('button', { name: 'Đóng đăng nhập' })).toBeFocused();
+  assert.ok(
+    await keyboardDialog.evaluate((dialog) => dialog.contains(document.activeElement)),
+    'Tab stays inside the sign-in dialog.',
+  );
   await page.keyboard.press('Escape');
-  await expect(keyboardDialog).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(loginOpener).toBeFocused();
   await expect(page.locator('#root')).not.toHaveAttribute('inert', '');
-  await page.setViewportSize({ width: 390, height: 844 });
+
+  // Dark appearance survives reloads and every page.
+  const themeToggle = bar.locator('[data-theme-toggle]');
+  await expect(themeToggle).toHaveAttribute('aria-pressed', 'false');
+  await themeToggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
+  await expect(title).toHaveAttribute('data-title-state', 'ready', { timeout: 20000 });
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
-  await expect(menu).not.toHaveClass(/is-docked/);
-  await page.screenshot({ path: '.local/kivuno-hero-mobile.png' });
-  for (const selector of [
-    '.kp-hero',
-    '#demo-plan',
-    '#demo-handoff',
-    '#demo-review',
-    '#workflow',
-    '.kp-footer',
-  ]) {
-    await page.locator(selector).scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-      .toBe(true);
+  await page.screenshot({ path: '.local/kivuno-hero-desktop-dark.png' });
+  await page.goto(origin + '/art/photo-credits.html');
+  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('A forest of real photographs.');
+  await page.goto(origin);
+
+  // Page changes: the balloon covers, swaps and leaves; Back works without it.
+  await page.evaluate(() => {
+    new MutationObserver((records) => {
+      for (const node of records.flatMap((record) => [...record.addedNodes]))
+        if (node instanceof Element && node.classList.contains('kv-balloon'))
+          document.documentElement.dataset.testBalloon = 'seen';
+    }).observe(document.body, { childList: true });
+  });
+  await pages.getByRole('link', { name: 'Updates' }).click();
+  await expect(page).toHaveURL(origin + '/updates');
+  await expect(page.locator('html')).toHaveAttribute('data-test-balloon', 'seen');
+  await expect(page.locator('.kv-balloon')).toHaveCount(0);
+  await expect(heading).toHaveText('Updates');
+  await expect(heading).toBeFocused();
+  await expect(page.getByText('0.9.21').first()).toBeVisible();
+  await pages.getByRole('link', { name: 'Plans' }).click();
+  await expect(page).toHaveURL(origin + '/billing');
+  await expect(page.locator('.kv-balloon')).toHaveCount(0);
+  await expect(page.locator('.plan-banner')).toHaveCount(3);
+  await expect(page.locator('.billing-auth')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/updates');
+  await page.goBack();
+  await expect(page).toHaveURL(origin + '/');
+  await expect(title).toHaveAttribute('data-title-state', 'ready', { timeout: 20000 });
+  await bar.locator('[data-theme-toggle]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-portal-theme', 'light');
+
+  // Every width fits, and the footer controls stay reachable and uncovered.
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const selector of [
+      '.kv-hero',
+      '.kv-plan',
+      '.kv-lanes',
+      '.kv-handoff',
+      '.kv-gate',
+      '#chat',
+      '#plans',
+      '.kv-finale',
+    ]) {
+      await page.locator(selector).scrollIntoViewIfNeeded();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), {
+          message: `${selector} fits ${width}px`,
+        })
+        .toBe(true);
+    }
   }
-  // Decorative artwork may be SVG or CSS; every actual image still needs to load.
   await expect
     .poll(() =>
       page
@@ -586,19 +493,6 @@ try {
         ),
     )
     .toBe(true);
-  await storyProgress('handoff', 0.75);
-  await page.screenshot({ path: '.local/kivuno-scroll-mobile.png' });
-  await page.screenshot({ path: '.local/kivuno-portal-mobile.png', fullPage: true });
-  for (const width of [320, 768]) {
-    await page.setViewportSize({ width, height: 1000 });
-    for (const selector of ['.kp-hero', '#workflow', '.kp-features', '#updates']) {
-      await page.locator(selector).scrollIntoViewIfNeeded();
-      await expect
-        .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-        .toBe(true);
-    }
-    await page.screenshot({ path: `.local/kivuno-portal-${width}.png`, fullPage: true });
-  }
   for (const viewport of [
     { width: 1366, height: 720 },
     { width: 768, height: 768 },
@@ -609,44 +503,27 @@ try {
     await page.evaluate(() =>
       scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
     );
-    for (const item of await page
-      .locator('.kp-footer h2, .kp-footer-cta, .kp-footer-bottom a, .kp-footer-bottom button')
-      .all()) {
-      await expect(item).toBeVisible();
-      await expect
-        .poll(async () => {
-          const box = await item.boundingBox();
-          return (
-            !!box &&
-            box.y >= -1 &&
-            box.y + box.height <= viewport.height + 1 &&
-            box.x >= -1 &&
-            box.x + box.width <= viewport.width + 1
-          );
-        })
-        .toBe(true);
+    for (const item of await page.locator('.kv-foot a, .kv-foot button').all())
       await expect
         .poll(
-          async () => {
-            const box = await item.boundingBox();
-            const dock = await menu.boundingBox();
-            if (!box || !dock) return false;
-            return (
-              box.x >= dock.x + dock.width ||
-              box.x + box.width <= dock.x ||
-              box.y >= dock.y + dock.height ||
-              box.y + box.height <= dock.y
-            );
-          },
-          { message: 'Footer content must not be hidden behind the floating dock.' },
+          () =>
+            item.evaluate((element) => {
+              const box = element.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              return !!hit && element.contains(hit) && box.x >= -1 && box.right <= innerWidth + 1;
+            }),
+          { message: `Footer link is uncovered at ${viewport.width}x${viewport.height}` },
         )
         .toBe(true);
-    }
     await page.screenshot({
       path: `.local/kivuno-footer-${viewport.width}x${viewport.height}.png`,
     });
   }
-  await expect(page.locator('.kp-hivemind-art')).toHaveAttribute(
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.evaluate(() =>
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }),
+  );
+  await expect(page.locator('.kv-finale-art')).toHaveAttribute(
     'src',
     '/art/kivuno-flower-collage.webp',
   );
@@ -654,15 +531,14 @@ try {
   await expect(footerGlass).toHaveAttribute('data-glass-state', 'ready', { timeout: 20000 });
   await expect(footerGlass.locator('[data-footer-glass-canvas]')).toBeVisible();
   await expect(footerGlass).toHaveCSS('pointer-events', 'none');
-  await expect(page.locator('.kp-footer-bottom')).toContainText('© 2026 Kivuno · NoSleepClub');
-  const footerDownload = page.locator('.kp-footer-cta');
-  await expect(footerDownload).toContainText('Tải Kivuno');
+  await expect(page.locator('.kv-foot')).toContainText('NoSleepClub');
+  const footerDownload = page.locator('.kv-finale-copy .kv-button');
   await footerDownload.click();
-  await expect(page.getByRole('dialog', { name: 'Tải Kivuno' })).toBeVisible();
+  await expect(downloads).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(footerDownload).toBeFocused();
-  await expect(page.locator('.kp-footer a[href="/art/photo-credits.html"]')).toBeVisible();
+  await expect(page.locator('.kv-foot a[href="/art/photo-credits.html"]')).toBeVisible();
   const credits = await page.evaluate(async () => {
     const response = await fetch('/art/photo-credits.html');
     return { status: response.status, text: await response.text() };
@@ -683,7 +559,7 @@ try {
     colorScheme: 'dark',
     hasTouch: true,
   });
-  await routePortal(reduced, true);
+  await routePortal(reduced, true, 'vi');
   const accountPage = await reduced.newPage();
   await accountPage.goto(`${origin}/?activate=${grant.userCode}`);
   await expect(accountPage.locator('html')).toHaveAttribute('data-portal-theme', 'dark');
@@ -731,10 +607,9 @@ try {
   assert.equal(current.user.emailVerified, false);
   const signedInHome = await reduced.newPage();
   await signedInHome.goto(origin);
-  const accountMenu = signedInHome.getByRole('navigation', { name: 'Menu Kivuno' });
+  const accountMenu = signedInHome.locator('.kv-nav');
   await expect(accountMenu.getByRole('button', { name: 'Tài khoản Ari Test' })).toBeVisible();
   await expect(accountMenu.getByRole('button', { name: 'Đăng nhập', exact: true })).toHaveCount(0);
-  await expect(accountMenu.getByRole('button', { name: 'Đăng ký', exact: true })).toHaveCount(0);
   await signedInHome.reload();
   await expect(signedInHome.getByRole('dialog')).toHaveCount(0);
   await accountMenu.getByRole('button', { name: 'Tài khoản Ari Test' }).click();
@@ -806,10 +681,9 @@ try {
   await dialog.getByLabel('Email', { exact: true }).waitFor();
   await accountPage.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(accountPage.getByRole('link', { name: 'Tải Kivuno cho Windows' })).toHaveAttribute(
-    'href',
-    '/downloads/Kivuno-Setup.exe',
-  );
+  await expect(
+    accountPage.getByRole('link', { name: 'Tải Kivuno cho Windows' }).first(),
+  ).toHaveAttribute('href', '/downloads/Kivuno-Setup.exe');
   await expect(accountPage.getByRole('link', { name: 'Tải Kivuno cho Linux' })).toHaveAttribute(
     'href',
     '/downloads/Kivuno.AppImage',
@@ -818,16 +692,16 @@ try {
     'href',
     '/downloads/Kivuno-macOS-arm64.dmg',
   );
-  await accountPage.locator('#workflow').scrollIntoViewIfNeeded();
-  await accountPage.getByRole('button', { name: 'Tải app', exact: true }).click();
+  await accountPage.locator('.kv-nav-download').click();
   const macDownloads = accountPage.getByRole('dialog', { name: 'Tải Kivuno' });
   await expect(macDownloads.getByRole('link', { name: 'Tải Kivuno cho macOS' })).toContainText(
     'macOS Apple Silicon',
   );
+  await macDownloads.locator('summary').click();
   await expect(macDownloads.getByText(/Privacy & Security → Open Anyway/)).toBeVisible();
   await accountPage.keyboard.press('Escape');
-  await accountPage.locator('#workflow').scrollIntoViewIfNeeded();
-  const reducedDemo = accountPage.locator('#workflow');
+  await accountPage.locator('#chat').scrollIntoViewIfNeeded();
+  const reducedDemo = accountPage.locator('#chat');
   await expect(reducedDemo.locator('[data-demo-message]')).toHaveCount(8);
   await expect(reducedDemo.getByRole('button', { name: 'Tạm dừng mô phỏng' })).toHaveCount(0);
   const demoApprove = reducedDemo.getByRole('button', { name: 'Duyệt bản demo', exact: true });
@@ -844,11 +718,8 @@ try {
   await expect(reducedDemo.locator('[data-demo-message]')).toHaveCount(9);
   for (const message of await reducedDemo.locator('[data-demo-message]').all())
     await expect(message).toHaveCSS('opacity', '1');
-  await accountPage.getByRole('button', { name: 'Kivuno — về màn hình đầu' }).click();
+  await accountPage.locator('.kv-logo').click();
   await expect.poll(() => accountPage.evaluate(() => scrollY)).toBe(0);
-  await expect(accountPage.locator('.kp-pixel-curtain')).toHaveCount(0);
-  const reducedTitle = accountPage.getByRole('heading', { name: 'Kivuno', exact: true });
-  await expect(reducedTitle).toHaveText('Kivuno');
   const reducedStage = accountPage.locator('.kp-puffy-stage');
   await expect(accountPage.locator('.kp-puffy-title')).toHaveAttribute(
     'data-title-state',
@@ -879,9 +750,7 @@ try {
   await expect.poll(() => accountPage.evaluate(() => scrollY)).toBeGreaterThan(20);
   await expect(reducedStage).not.toHaveClass(/is-dragging/);
   await touch.detach();
-  await expect(accountPage.locator('.kp-scroll-story.show-all')).toHaveCount(3);
-  for (const message of await accountPage.locator('[data-scroll-message]').all())
-    await expect(message).toHaveCSS('opacity', '1');
+  await expect(accountPage.locator('.kv-track')).toHaveAttribute('data-track', 'ready');
   // Real recovery UI against the same identity service; mail stays in a local fixture inbox.
   await accountPage.goto(`${origin}/?login`);
   const recoveryDialog = accountPage.getByRole('dialog');
@@ -933,7 +802,8 @@ try {
   await expect(accountPage.getByRole('dialog')).toHaveAccessibleName('Tài khoản');
   await accountPage.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await expect(accountPage.getByRole('dialog')).toHaveCount(0);
-  await accountPage.getByRole('button', { name: 'Đăng ký', exact: true }).click();
+  await accountPage.locator('.kv-nav-account').click();
+  await dialog.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
   await dialog.getByLabel('Tên của bạn').fill('Web Only');
   await dialog
     .getByLabel('Email', { exact: true })
@@ -974,17 +844,18 @@ try {
   );
   await expect(fallbackPage.locator('.kp-puffy-poster')).toBeVisible();
   await expect(fallbackPage.locator('.kp-puffy-stage')).toHaveAttribute('tabindex', '-1');
-  await fallbackPage.locator('.kp-footer').scrollIntoViewIfNeeded();
+  await expect(fallbackPage.locator('.kv-track')).toHaveAttribute('data-track', 'still');
+  await fallbackPage.locator('.kv-finale').scrollIntoViewIfNeeded();
   await expect(fallbackPage.locator('.kp-footer-glass')).toHaveAttribute(
     'data-glass-state',
     'fallback',
   );
-  await expect(fallbackPage.locator('.kp-hivemind-art')).toBeVisible();
-  await fallbackPage.locator('.kp-footer-cta').click();
-  await expect(fallbackPage.getByRole('dialog', { name: 'Tải Kivuno' })).toBeVisible();
+  await expect(fallbackPage.locator('.kv-finale-art')).toBeVisible();
+  await fallbackPage.locator('.kv-finale-copy .kv-button').click();
+  await expect(fallbackPage.getByRole('dialog', { name: 'Download Kivuno' })).toBeVisible();
   await fallbackPage.keyboard.press('Escape');
   await expect(
-    fallbackPage.getByRole('link', { name: 'Kết nối Claude', exact: true }),
+    fallbackPage.getByRole('link', { name: 'Connect Claude', exact: true }),
   ).toHaveAttribute('href', '/claude/guide');
   await fallbackPage.close();
   const guideContext = await browser.newContext({ viewport: { width: 360, height: 800 } });
@@ -1000,9 +871,10 @@ try {
     connectorPage.getByRole('heading', { name: 'Connect Kivuno to Claude' }),
   ).toBeVisible();
   await expect(connectorPage.getByRole('heading', { name: 'Share one project' })).toBeVisible();
-  await expect(
-    connectorPage.getByRole('link', { name: 'Open your connectors' }),
-  ).toHaveAttribute('href', 'https://claude.ai/customize/connectors/yours');
+  await expect(connectorPage.getByRole('link', { name: 'Open your connectors' })).toHaveAttribute(
+    'href',
+    'https://claude.ai/customize/connectors/yours',
+  );
   await expect(connectorPage.locator('code')).toHaveText(
     'https://kivuno.vercel.app/api/claude/mcp',
   );
@@ -1038,7 +910,7 @@ try {
       platformDownloads: true,
       macOSUnavailableShown: true,
       interactiveDemos: true,
-      noTabbedGuide: true,
+      relayStoryNeverRewinds: true,
       fourBlenderTitleRows: true,
       dragRotationSpringReturn: true,
       localLetterDentAndRecovery: true,
@@ -1050,15 +922,15 @@ try {
       shortViewportFooterReachable: true,
       timedGroupChatContinuousLoopAndPause: true,
       localDemoComposerAndApproval: true,
-      separateScrollStories: true,
-      reversibleScrollBubbles: true,
+      loaderReleasesPage: true,
+      balloonPageChanges: true,
       persistedVietnameseEnglish: true,
       localizedAuth: true,
       vietnameseRenderedFonts: renderedFonts.fonts.map((font) => ({
         family: font.familyName,
         glyphs: font.glyphCount,
       })),
-      dockAndLogoReturn: true,
+      logoReturn: true,
       keyboardFocus: true,
       reducedMotion: true,
       realSignupAndLogin: true,

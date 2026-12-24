@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api';
+import { dateLocale, tr } from './billing-text';
 import { backupWallet, restoreWallet, walletForAccount } from './embedded-wallet';
 import {
   AUTHORIZATION_TYPES,
@@ -71,7 +72,9 @@ export function SponsoredCheckout({
     void restore()
       .catch(() => {
         if (active)
-          setError('Chưa tải được biên nhận trước. Bấm xác nhận để tiếp tục đơn của tài khoản.');
+          setError(
+            tr('Chưa tải được biên nhận trước. Bấm xác nhận để tiếp tục đơn của tài khoản.'),
+          );
       })
       .finally(() => {
         if (active) setRestoring(false);
@@ -147,12 +150,14 @@ export function SponsoredCheckout({
           Date.now() - quote.createdAt >= 900_000
         )
           throw new Error(
-            'Nội dung mua gói hoặc ví nhận không khớp. Chưa ký. Tải lại trang để kiểm tra.',
+            tr('Nội dung mua gói hoặc ví nhận không khớp. Chưa ký. Tải lại trang để kiểm tra.'),
           );
         const signer = await walletForAccount(account, wallet, false);
         if (!signer)
           throw new Error(
-            'Trình duyệt này chưa có khóa ví của bạn. Dùng trình duyệt đã tạo ví hoặc khôi phục bản sao lưu bên dưới; không tạo ví thay thế.',
+            tr(
+              'Trình duyệt này chưa có khóa ví của bạn. Dùng trình duyệt đã tạo ví hoặc khôi phục bản sao lưu bên dưới; không tạo ví thay thế.',
+            ),
           );
         const auth = purchaseAuthorization({
           ...quote,
@@ -177,7 +182,7 @@ export function SponsoredCheckout({
   const confirmed = order?.status === 'confirmed';
   const pending = order?.status === 'pending';
   return (
-    <section className="billing-sponsored" aria-label="Thanh toán demo miễn phí">
+    <section className="billing-sponsored" aria-label={tr('Thanh toán demo miễn phí')}>
       <a
         className="billing-switch"
         href="/billing"
@@ -191,88 +196,25 @@ export function SponsoredCheckout({
           }
         }}
       >
-        Quay lại danh sách gói
+        {tr('Quay lại danh sách gói')}
       </a>
       <h2 tabIndex={-1}>
         {confirmed
-          ? 'Đã ghi biên nhận Fuji'
-          : 'Xác nhận gói ' + ((order?.plan || plan) === 'plus' ? 'Plus' : 'Max')}
+          ? tr('Đã ghi biên nhận Fuji')
+          : tr('Xác nhận gói ') + ((order?.plan || plan) === 'plus' ? 'Plus' : 'Max')}
       </h2>
       <p>
-        Demo cuộc thi · Không thu tiền. Gói có hiệu lực 30 ngày sau khi Fuji xác nhận biên nhận.
+        {tr(
+          'Demo cuộc thi · Không thu tiền. Gói có hiệu lực 30 ngày sau khi Fuji xác nhận biên nhận.',
+        )}
       </p>
-      <div className="billing-wallet-box">
+      <div className="billing-price">
         <p>
-          Giá mô phỏng:{' '}
-          <strong>{order?.simulatedUsdc ?? (plan === 'plus' ? 2 : 6)} USDC / 30 ngày</strong>
+          {tr('Giá mô phỏng:')} {order?.simulatedUsdc ?? (plan === 'plus' ? 2 : 6)}{' '}
+          {tr('USDC / 30 ngày')}
         </p>
-        <h3>Thực trả: 0 USDC</h3>
-        <p>
-          Phí mạng do Kivuno trả bằng test AVAX miễn phí trên Fuji. Bạn không cần nạp USDC hoặc
-          AVAX.
-        </p>
-        <p>
-          Ví của bạn ký mua gói qua hợp đồng KivunoPlans. Hợp đồng chuyển tiếp 0 USDC về ví chủ;
-          Kivuno trả test gas.
-        </p>
-        <dl className="billing-transfer-parties">
-          <dt>Ví của bạn</dt>
-          <dd>
-            <code>{wallet}</code>
-          </dd>
-          <dt>Ví chủ nhận 0 USDC</dt>
-          <dd>
-            <code>{treasury}</code>
-          </dd>
-        </dl>
-        {contract && (
-          <a
-            href={'https://testnet.snowtrace.io/address/' + contract}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Xem hợp đồng mua gói KivunoPlans ↗
-          </a>
-        )}
+        <strong>{tr('Thực trả: 0 USDC')}</strong>
       </div>
-      <details className="billing-wallet-box">
-        <summary>Ví riêng của tài khoản</summary>
-        <p>Ví được tạo khi đăng ký hoặc đăng nhập. Chỉ ví này ký yêu cầu mua gói của tài khoản.</p>
-        <code className="billing-wallet-address">
-          {wallet || 'Ví tài khoản chưa sẵn sàng. Hãy đăng nhập lại.'}
-        </code>
-        <p>
-          Khóa ví được mã hóa trên trình duyệt tạo ví. Bạn có thể tải bản sao lưu tại trình duyệt
-          đó.
-        </p>
-        {wallet && (
-          <button
-            className="billing-secondary"
-            disabled={busy}
-            onClick={() => void backupWallet(account, wallet).catch((e) => setError(e.message))}
-          >
-            Tải bản sao lưu mã hóa
-          </button>
-        )}
-        {wallet && (
-          <label className="billing-restore">
-            Khôi phục ví từ bản sao lưu
-            <input
-              type="file"
-              accept=".json,application/json"
-              disabled={busy}
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0];
-                event.currentTarget.value = '';
-                if (file)
-                  void restoreWallet(account, wallet, file)
-                    .then(() => setError('Đã khôi phục ví. Bấm ký mua gói để tiếp tục.'))
-                    .catch((e) => setError(e.message));
-              }}
-            />
-          </label>
-        )}
-      </details>
       {error && (
         <p role="alert" className="billing-alert">
           {error}
@@ -280,13 +222,15 @@ export function SponsoredCheckout({
       )}
       {pending && (
         <p role="status">
-          Biên nhận đã gửi, đang chờ Fuji xác nhận. Kiểm tra lại để đồng bộ gói; thao tác này không
-          tạo giao dịch mới.
+          {tr(
+            'Biên nhận đã gửi, đang chờ Fuji xác nhận. Kiểm tra lại để đồng bộ gói; thao tác này không tạo giao dịch mới.',
+          )}
         </p>
       )}
       {confirmed && (
         <p role="status" className="billing-notice">
-          Gói đã được cập nhật. Hết hạn {new Date(order.paidUntil!).toLocaleString('vi-VN')}.
+          {tr('Gói đã được cập nhật. Hết hạn')}{' '}
+          {new Date(order.paidUntil!).toLocaleString(dateLocale())}.
         </p>
       )}
       {order?.txHash && (
@@ -296,12 +240,14 @@ export function SponsoredCheckout({
             target="_blank"
             rel="noreferrer"
           >
-            Xem giao dịch thật trên Fuji ↗
+            {tr('Xem giao dịch thật trên Fuji ↗')}
           </a>
         </p>
       )}
       {order?.status === 'failed' && (
-        <p role="alert">Giao dịch thất bại. Chưa cấp gói. Quay lại danh sách gói để thử đơn mới.</p>
+        <p role="alert">
+          {tr('Giao dịch thất bại. Chưa cấp gói. Quay lại danh sách gói để thử đơn mới.')}
+        </p>
       )}
       {!confirmed && order?.status !== 'failed' && (
         <button
@@ -310,10 +256,10 @@ export function SponsoredCheckout({
           onClick={() => void confirm()}
         >
           {busy || restoring
-            ? 'Đang xử lý…'
+            ? tr('Đang xử lý…')
             : pending
-              ? 'Kiểm tra biên nhận'
-              : 'Ký mua gói · 0 USDC'}
+              ? tr('Kiểm tra biên nhận')
+              : tr('Ký mua gói · 0 USDC')}
         </button>
       )}
       {(confirmed || order?.status === 'failed') && (
@@ -329,17 +275,89 @@ export function SponsoredCheckout({
             window.location.assign('/billing');
           }}
         >
-          Về danh sách gói
+          {tr('Về danh sách gói')}
         </button>
       )}
       <p>
-        Trên Explorer, ví trả gas gọi KivunoPlans. Hai sự kiện Transfer ghi ví của bạn → hợp đồng →
-        ví chủ, đều 0 USDC. PlanPaid ghi gói và hạn dùng do hợp đồng xác nhận.
+        {tr(
+          'Không tự gia hạn. Gia hạn cùng gói nối thêm 30 ngày; đổi gói bắt đầu kỳ mới ngay. Giá 2 và 6 USDC chỉ để minh họa.',
+        )}
       </p>
-      <p>
-        Không tự gia hạn. Gia hạn cùng gói nối thêm 30 ngày; đổi gói bắt đầu kỳ mới ngay. Giá 2 và 6
-        USDC chỉ để minh họa.
-      </p>
+      <details className="billing-wallet-box">
+        <summary>{tr('Ví riêng của tài khoản')}</summary>
+        <p>
+          {tr(
+            'Phí mạng do Kivuno trả bằng test AVAX miễn phí trên Fuji. Bạn không cần nạp USDC hoặc AVAX.',
+          )}
+        </p>
+        <p>
+          {tr(
+            'Ví của bạn ký mua gói qua hợp đồng KivunoPlans. Hợp đồng chuyển tiếp 0 USDC về ví chủ; Kivuno trả test gas.',
+          )}
+        </p>
+        <dl className="billing-transfer-parties">
+          <dt>{tr('Ví của bạn')}</dt>
+          <dd>
+            <code>{wallet}</code>
+          </dd>
+          <dt>{tr('Ví chủ nhận 0 USDC')}</dt>
+          <dd>
+            <code>{treasury}</code>
+          </dd>
+        </dl>
+        {contract && (
+          <a
+            href={'https://testnet.snowtrace.io/address/' + contract}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {tr('Xem hợp đồng mua gói KivunoPlans ↗')}
+          </a>
+        )}
+        <p>
+          {tr(
+            'Ví được tạo khi đăng ký hoặc đăng nhập. Chỉ ví này ký yêu cầu mua gói của tài khoản.',
+          )}
+        </p>
+        {!wallet && <p>{tr('Ví tài khoản chưa sẵn sàng. Hãy đăng nhập lại.')}</p>}
+        <p>
+          {tr(
+            'Khóa ví được mã hóa trên trình duyệt tạo ví. Bạn có thể tải bản sao lưu tại trình duyệt đó.',
+          )}
+        </p>
+        {wallet && (
+          <button
+            className="billing-secondary"
+            disabled={busy}
+            onClick={() => void backupWallet(account, wallet).catch((e) => setError(e.message))}
+          >
+            {tr('Tải bản sao lưu mã hóa')}
+          </button>
+        )}
+        {wallet && (
+          <label className="billing-restore">
+            {tr('Khôi phục ví từ bản sao lưu')}
+            <input
+              type="file"
+              accept=".json,application/json"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (file)
+                  void restoreWallet(account, wallet, file)
+                    .then(() => setError(tr('Đã khôi phục ví. Bấm ký mua gói để tiếp tục.')))
+                    .catch((e) => setError(e.message));
+              }}
+            />
+          </label>
+        )}
+        <p>
+          {tr(
+            'Trên Explorer, ví trả gas gọi KivunoPlans. Hai sự kiện Transfer ghi ví của bạn → hợp đồng → ví chủ, đều 0 USDC. PlanPaid ghi gói và hạn dùng do hợp đồng xác nhận.',
+          )}
+        </p>
+      </details>
     </section>
   );
 }

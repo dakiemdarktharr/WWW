@@ -9,6 +9,7 @@ import {
   type Eip1193Provider,
 } from 'ethers';
 import { api } from './api';
+import { dateLocale, tr } from './billing-text';
 import { walletForAccount, restoreWallet, backupWallet } from './embedded-wallet';
 
 export const fuji = new JsonRpcProvider('https://api.avax-test.network/ext/bc/C/rpc', 43113);
@@ -39,13 +40,13 @@ async function bind(
     !lines.includes('Account: ' + account) ||
     !lines.includes('New wallet: ' + target.address)
   )
-    throw new Error('Tài khoản đã thay đổi. Tải lại trang.');
+    throw new Error(tr('Tài khoản đã thay đổi. Tải lại trang.'));
   let currentSignature: string | undefined;
   if (proof.currentWalletMessage) {
-    if (!old) throw new Error('Tài khoản đã liên kết một ví khác. Tải lại trang.');
+    if (!old) throw new Error(tr('Tài khoản đã liên kết một ví khác. Tải lại trang.'));
     const signer = await legacySigner(old);
     currentSignature = await signer.signMessage(proof.currentWalletMessage);
-  } else if (old) throw new Error('Liên kết ví đã thay đổi. Tải lại trang.');
+  } else if (old) throw new Error(tr('Liên kết ví đã thay đổi. Tải lại trang.'));
   await api('/billing/wallet/bind', {
     challengeId: proof.challengeId,
     signature: await target.signMessage(proof.message),
@@ -55,11 +56,11 @@ async function bind(
 
 export async function legacySigner(bound: string) {
   const injected = (window as Window & { ethereum?: Eip1193Provider }).ethereum;
-  if (!injected) throw new Error('Mở ví cũ đã liên kết để xác nhận địa chỉ này.');
+  if (!injected) throw new Error(tr('Mở ví cũ đã liên kết để xác nhận địa chỉ này.'));
   const provider = new BrowserProvider(injected, 'any');
   const accounts: string[] = await provider.send('eth_requestAccounts', []);
   if (!accounts.some((a) => getAddress(a) === getAddress(bound)))
-    throw new Error('Chọn đúng địa chỉ ví cũ đã liên kết.');
+    throw new Error(tr('Chọn đúng địa chỉ ví cũ đã liên kết.'));
   return provider.getSigner(getAddress(bound));
 }
 
@@ -129,12 +130,14 @@ export function BillingWallet({
             setFunds(
               formatUnits(usdc, 6) +
                 ' test USDC · ' +
-                Number(formatEther(gas)).toLocaleString('vi-VN', { maximumFractionDigits: 8 }) +
+                Number(formatEther(gas)).toLocaleString(dateLocale(), {
+                  maximumFractionDigits: 8,
+                }) +
                 ' test AVAX',
             );
         })
         .catch(() => {
-          if (active) setFunds('Chưa đọc được số dư Fuji.');
+          if (active) setFunds(tr('Chưa đọc được số dư Fuji.'));
         });
     return () => {
       active = false;
@@ -155,11 +158,13 @@ export function BillingWallet({
   if (bankCheckout)
     return (
       <details className="billing-wallet-box">
-        <summary>Ví riêng của tài khoản Kivuno</summary>
+        <summary>{tr('Ví riêng của tài khoản Kivuno')}</summary>
         {bound && <code className="billing-wallet-address">{bound}</code>}
-        {working && <p role="status">Đang mở ví tài khoản…</p>}
+        {working && <p role="status">{tr('Đang mở ví tài khoản…')}</p>}
         <p>
-          Thanh toán QR dùng ngân hàng mô phỏng. Kivuno dùng ví phát hành để ghi biên nhận lên Fuji.
+          {tr(
+            'Thanh toán QR dùng ngân hàng mô phỏng. Kivuno dùng ví phát hành để ghi biên nhận lên Fuji.',
+          )}
         </p>
         {bound && mode === 'embedded' && (
           <button
@@ -168,16 +173,18 @@ export function BillingWallet({
             disabled={locked}
             onClick={() => void act(() => backupWallet(account, bound))}
           >
-            Tải bản sao lưu mã hóa
+            {tr('Tải bản sao lưu mã hóa')}
           </button>
         )}
         {bound && !working && !mode && (
           <>
             <p>
-              Ví này đã liên kết với tài khoản. Trên thiết bị mới, chọn bản sao lưu để mở lại ví.
+              {tr(
+                'Ví này đã liên kết với tài khoản. Trên thiết bị mới, chọn bản sao lưu để mở lại ví.',
+              )}
             </p>
             <label>
-              Khôi phục ví{' '}
+              {tr('Khôi phục ví')}{' '}
               <input
                 type="file"
                 accept=".json,application/json"
@@ -204,16 +211,16 @@ export function BillingWallet({
               disabled={locked}
               onClick={() => retry((n) => n + 1)}
             >
-              Thử lại
+              {tr('Thử lại')}
             </button>
           </p>
         )}
       </details>
     );
   return (
-    <section className="billing-wallet-box" aria-label="Ví thanh toán Kivuno">
-      <strong>Ví thanh toán Kivuno</strong>
-      {working && <p role="status">Đang mở ví…</p>}
+    <section className="billing-wallet-box" aria-label={tr('Ví thanh toán Kivuno')}>
+      <strong>{tr('Ví thanh toán Kivuno')}</strong>
+      {working && <p role="status">{tr('Đang mở ví…')}</p>}
       {bound && (
         <>
           <p className="billing-wallet-address">
@@ -226,18 +233,19 @@ export function BillingWallet({
             disabled={locked}
             onClick={() => setBalanceTick((n) => n + 1)}
           >
-            Cập nhật số dư
+            {tr('Cập nhật số dư')}
           </button>
           {mode === 'embedded' && (
             <details>
-              <summary>Nạp token thử và sao lưu ví</summary>
+              <summary>{tr('Nạp token thử và sao lưu ví')}</summary>
               <p>
-                Dùng địa chỉ trên để nhận test USDC và test AVAX trên Avalanche Fuji. Lưu bản sao
-                trước khi xóa dữ liệu trình duyệt hoặc đổi máy.
+                {tr(
+                  'Dùng địa chỉ trên để nhận test USDC và test AVAX trên Avalanche Fuji. Lưu bản sao trước khi xóa dữ liệu trình duyệt hoặc đổi máy.',
+                )}
               </p>
               <p>
                 <a href="https://faucet.circle.com/" target="_blank" rel="noreferrer">
-                  Nhận test USDC
+                  {tr('Nhận test USDC')}
                 </a>{' '}
                 ·{' '}
                 <a
@@ -245,7 +253,7 @@ export function BillingWallet({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Nhận test AVAX
+                  {tr('Nhận test AVAX')}
                 </a>
               </p>
               <button
@@ -254,17 +262,19 @@ export function BillingWallet({
                 disabled={locked}
                 onClick={() => void act(() => backupWallet(account, bound))}
               >
-                Tải bản sao lưu mã hóa
+                {tr('Tải bản sao lưu mã hóa')}
               </button>
             </details>
           )}
           {!working && !mode && (
             <>
               <p>
-                Ví này đã liên kết với tài khoản. Trên thiết bị mới, chọn bản sao lưu để mở lại ví.
+                {tr(
+                  'Ví này đã liên kết với tài khoản. Trên thiết bị mới, chọn bản sao lưu để mở lại ví.',
+                )}
               </p>
               <label>
-                Khôi phục ví{' '}
+                {tr('Khôi phục ví')}{' '}
                 <input
                   type="file"
                   accept=".json,application/json"
@@ -281,7 +291,7 @@ export function BillingWallet({
                 />
               </label>
               <details>
-                <summary>Đã dùng ví ngoài trước đây?</summary>
+                <summary>{tr('Đã dùng ví ngoài trước đây?')}</summary>
                 <button
                   className="billing-secondary"
                   type="button"
@@ -294,7 +304,7 @@ export function BillingWallet({
                     })
                   }
                 >
-                  Dùng ví cũ
+                  {tr('Dùng ví cũ')}
                 </button>
                 <button
                   className="billing-secondary"
@@ -303,17 +313,18 @@ export function BillingWallet({
                   onClick={() =>
                     void act(async () => {
                       const next = await walletForAccount(account, null, true);
-                      if (!next) throw Error('Chưa tạo được ví.');
+                      if (!next) throw Error(tr('Chưa tạo được ví.'));
                       await bind(account, next, bound);
                       await refresh();
                     })
                   }
                 >
-                  Ký bằng ví cũ để đổi sang ví Kivuno
+                  {tr('Ký bằng ví cũ để đổi sang ví Kivuno')}
                 </button>
                 <p>
-                  Đổi địa chỉ sau khi kỳ trả phí và các yêu cầu thanh toán đã kết thúc. Số dư ở lại
-                  ví cũ.
+                  {tr(
+                    'Đổi địa chỉ sau khi kỳ trả phí và các yêu cầu thanh toán đã kết thúc. Số dư ở lại ví cũ.',
+                  )}
                 </p>
               </details>
             </>
@@ -332,7 +343,7 @@ export function BillingWallet({
           disabled={locked}
           onClick={() => retry((n) => n + 1)}
         >
-          Mở lại ví
+          {tr('Mở lại ví')}
         </button>
       )}
     </section>

@@ -87,6 +87,7 @@
     { "source": "/claude/privacy", "destination": "/index.html" },
     { "source": "/api/:path*", "destination": "/api/gateway?relay_path=:path*" },
     { "source": "/billing", "destination": "/index.html" },
+    { "source": "/updates", "destination": "/index.html" },
     { "source": "/forgot-password", "destination": "/index.html" },
     { "source": "/reset-password", "destination": "/index.html" }
   ],
@@ -96,10 +97,15 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        {
+          "key": "Permissions-Policy",
+          "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        },
         { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.avax-test.network; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.avax-test.network; frame-ancestors 'none'; base-uri 'self'; object-src 'none'; worker-src 'self'; form-action 'self'"
         }
       ]
     }

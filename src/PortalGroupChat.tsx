@@ -1,20 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  CheckCheck,
-  GitBranch,
-  Laptop,
-  MessageCircle,
-  Pause,
-  Play,
-  ShieldCheck,
-  Sparkles,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, GitBranch, Pause, Play } from 'lucide-react';
 import { usePortalLocale } from './PortalLocale';
-import './portal-group-chat.css';
 
 type Actor = 'you' | 'sade' | 'ari' | 'nova' | 'sol';
 type ChatMessage = {
@@ -230,97 +217,46 @@ export default function PortalGroupChat() {
     });
   }
 
+  const speaker = participants.find((person) => person.id === conversation[progress]?.actor);
   return (
-    <section className="kg-section" id="workflow" ref={section} aria-labelledby="workflow-title">
-      <div className="kg-section-heading">
-        <div>
-          <h2 id="workflow-title">
-            {copy('Từ ý tưởng đến cùng làm.', 'From an idea to working together.')}
-          </h2>
-        </div>
-      </div>
-
-      <div className="kg-window">
-        <aside
-          className="kg-sidebar"
-          aria-label={copy('Đồng đội trong mô phỏng', 'Demo teammates')}
-        >
-          <div className="kg-brand">
-            <img src="/kivuno.svg" alt="" />
-            <span>
-              Kivuno<span>WORKSPACE</span>
-            </span>
+    <section className="kv-chat" id="chat" ref={section} aria-labelledby="chat-title">
+      <h2 id="chat-title">
+        {copy('Người và agent trong cùng một cuộc trò chuyện.', 'People and agents in one chat.')}
+      </h2>
+      <div className="kv-chat-window">
+        <ul className="kv-crew" aria-label={copy('Đồng đội trong mô phỏng', 'Demo teammates')}>
+          {participants.map((person) => (
+            <li
+              key={person.id}
+              className={playing && !finished && speaker?.id === person.id ? 'is-speaking' : ''}
+            >
+              <img src={`/art/agents/${person.id}.webp`} alt="" width="96" height="96" />
+              <strong>{person.name}</strong>
+              <span>{person.id === 'sade' ? copy('Điều phối', 'Coordinator') : person.role}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="kv-talk">
+          <div className="kv-talk-head">
+            <strong>{copy('Trò chuyện mẫu', 'Sample chat')}</strong>
+            {!reduced && (
+              <button
+                type="button"
+                className="kv-round"
+                onClick={() => setPaused((value) => !value)}
+                aria-label={
+                  paused
+                    ? copy('Tiếp tục mô phỏng', 'Resume demo')
+                    : copy('Tạm dừng mô phỏng', 'Pause demo')
+                }
+              >
+                {paused ? <Play size={18} /> : <Pause size={18} />}
+              </button>
+            )}
           </div>
-          <div className="kg-project">
-            <span className="kg-project-icon">
-              <Sparkles size={18} />
-            </span>
-            <div>
-              <strong>Aurora</strong>
-              <span>{copy('Trợ lý nghiên cứu', 'Research assistant')}</span>
-            </div>
-          </div>
-          <div className="kg-channel">
-            <MessageCircle size={16} />
-            <strong>Chat</strong>
-            <span>5</span>
-          </div>
-          <p className="kg-sidebar-label">{copy('CÙNG DỰ ÁN', 'IN THIS PROJECT')}</p>
-          <div className="kg-people">
-            {participants.map((person) => (
-              <div className="kg-person" key={person.id}>
-                <span className={`kg-avatar ${person.id}`}>
-                  {person.id === 'sade' ? <Sparkles size={17} /> : person.name[0]}
-                  <i />
-                </span>
-                <span>
-                  <strong>{person.name}</strong>
-                  <small>{person.role}</small>
-                </span>
-                <span className="kg-person-dot" />
-              </div>
-            ))}
-          </div>
-          <div className="kg-machine">
-            <Laptop size={17} />
-            <div>
-              <strong>{copy('2 máy kết nối', '2 connected machines')}</strong>
-            </div>
-          </div>
-        </aside>
-
-        <div className="kg-conversation">
-          <div className="kg-header">
-            <div>
-              <strong>
-                Aurora <span>/ Chat</span>
-              </strong>
-              <span className="kg-demo-label">
-                <i />
-                {copy('Mô phỏng tương tác', 'Interactive demo')}
-              </span>
-            </div>
-            <div className="kg-controls">
-              {!reduced && (
-                <button
-                  type="button"
-                  onClick={() => setPaused((value) => !value)}
-                  aria-label={
-                    paused
-                      ? copy('Tiếp tục mô phỏng', 'Resume demo')
-                      : copy('Tạm dừng mô phỏng', 'Pause demo')
-                  }
-                  title={paused ? copy('Tiếp tục', 'Resume') : copy('Tạm dừng', 'Pause')}
-                >
-                  {paused ? <Play size={16} /> : <Pause size={16} />}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="kg-transcript-wrap">
+          <div className="kv-log-wrap">
             <div
-              className="kg-transcript"
+              className="kv-log"
               ref={transcript}
               role="log"
               aria-live="off"
@@ -331,142 +267,66 @@ export default function PortalGroupChat() {
                 follow(element.scrollHeight - element.scrollTop - element.clientHeight < 65);
               }}
             >
-              <div className="kg-transcript-content" ref={transcriptContent}>
-                <div className="kg-day">
-                  {copy('HÔM NAY · MỘT MỤC TIÊU CHUNG', 'TODAY · ONE SHARED GOAL')}
-                </div>
+              <div ref={transcriptContent}>
                 {messages.map((message, index) => {
                   const actor = participants.find((person) => person.id === message.actor);
-                  const name = actor?.name || copy('Bạn', 'You');
+                  const again = messages[index - 1]?.actor === message.actor;
                   return (
                     <motion.article
-                      className={`kg-message ${message.actor}`}
+                      className={`kv-message ${message.actor}`}
                       key={message.id}
                       data-demo-message={message.id}
-                      initial={reduced ? false : { opacity: 0, y: 22, scale: 0.88 }}
+                      initial={reduced ? false : { opacity: 0, y: 28, scale: 0.8 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ type: 'spring', stiffness: 350, damping: 24, mass: 0.8 }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 19, mass: 0.8 }}
                     >
-                      <span className={`kg-avatar ${message.actor}`}>
-                        {message.actor === 'sade' ? <Sparkles size={16} /> : name[0]}
-                      </span>
-                      <div className="kg-message-body">
-                        <div className="kg-message-meta">
-                          <strong>{name}</strong>
-                          {actor && <span>{actor.role}</span>}
-                          <time>{`${String(Math.floor((581 + index) / 60) % 24).padStart(2, '0')}:${String((581 + index) % 60).padStart(2, '0')}`}</time>
+                      {!again && <strong>{actor?.name || copy('Bạn', 'You')}</strong>}
+                      <p>
+                        {message[locale]
+                          .split(/(@[\p{L}\w]+)/u)
+                          .map((part, i) =>
+                            part.startsWith('@') ? <mark key={i}>{part}</mark> : part,
+                          )}
+                      </p>
+                      {message.attachment === 'checkpoint' && (
+                        <div className="kv-attachment">
+                          <GitBranch size={20} aria-hidden="true" />
+                          <strong>auth-checkpoint</strong>
+                          {copy('đã test', 'tests pass')}
                         </div>
-                        <p>
-                          {message[locale]
-                            .split(/(@[\p{L}\w]+)/u)
-                            .map((part, i) =>
-                              part.startsWith('@') ? <mark key={i}>{part}</mark> : part,
-                            )}
-                        </p>
-                        {message.attachment === 'plan' && (
-                          <div className="kg-plan">
-                            <span>
-                              <i className="ari" />
-                              API · Ari
-                            </span>
-                            <span>
-                              <i className="nova" />
-                              UI · Nova
-                            </span>
-                            <span>
-                              <i className="sol" />
-                              Research · Sol
-                            </span>
-                          </div>
-                        )}
-                        {message.attachment === 'checkpoint' && (
-                          <div className="kg-checkpoint">
-                            <GitBranch size={17} />
-                            <span>
-                              <strong>auth-checkpoint</strong>
-                              <small>
-                                {copy(
-                                  'Context + tests + bước tiếp theo',
-                                  'Context + tests + next steps',
-                                )}
-                              </small>
-                            </span>
-                            <Check size={16} />
-                          </div>
-                        )}
-                        {message.attachment === 'review' && (
-                          <div className="kg-review">
-                            <div>
-                              <ShieldCheck size={18} />
-                              <span>
-                                <strong>
-                                  {copy('Review độc lập hoàn tất', 'Independent review complete')}
-                                </strong>
-                                <small>
-                                  {copy(
-                                    'API · Quyền truy cập · Dẫn nguồn',
-                                    'API · Access checks · Citations',
-                                  )}
-                                </small>
-                              </span>
-                            </div>
-                            <button type="button" onClick={approve} disabled={approved}>
-                              {approved ? <CheckCheck size={15} /> : <Check size={15} />}
-                              {approved
-                                ? copy('Đã duyệt bản demo', 'Demo approved')
-                                : copy('Duyệt bản demo', 'Approve demo')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
+                      )}
+                      {message.attachment === 'review' && (
+                        <button
+                          type="button"
+                          className="kv-button"
+                          onClick={approve}
+                          disabled={approved}
+                        >
+                          <Check size={20} aria-hidden="true" />
+                          {approved
+                            ? copy('Đã duyệt bản demo', 'Demo approved')
+                            : copy('Duyệt bản demo', 'Approve demo')}
+                        </button>
+                      )}
                     </motion.article>
                   );
                 })}
               </div>
             </div>
             {!following && (
-              <button type="button" className="kg-latest" onClick={() => follow(true)}>
-                <ArrowDown size={14} />
+              <button type="button" className="kv-latest" onClick={() => follow(true)}>
+                <ArrowDown size={18} aria-hidden="true" />
                 {copy('Tin mới nhất', 'Latest messages')}
               </button>
             )}
           </div>
-
-          <div className="kg-typing" aria-hidden="true">
-            {playing && !finished ? (
-              <>
-                <span className="kg-typing-dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                {participants.find((person) => person.id === conversation[progress]?.actor)?.name}{' '}
-                {copy('đang soạn tin', 'is typing')}
-              </>
-            ) : (
-              <>
-                <span className="kg-status-dot" />
-                {approved
-                  ? copy(
-                      'Bạn quyết định. Cả đội tiếp tục.',
-                      'Your decision. The team moves forward.',
-                    )
-                  : finished
-                    ? copy('Cả đội đang chờ bạn duyệt.', 'The team is waiting for your review.')
-                    : copy('Mô phỏng đang tạm dừng.', 'Demo paused.')}
-              </>
-            )}
-          </div>
-          <form className="kg-composer" onSubmit={submit}>
-            <label className="kg-sr-only" htmlFor="demo-message">
-              {copy('Tin nhắn mô phỏng', 'Demo message')}
-            </label>
+          <form className="kv-composer" onSubmit={submit}>
             <input
-              id="demo-message"
+              aria-label={copy('Tin nhắn mô phỏng', 'Demo message')}
               value={draft}
               maxLength={500}
               autoComplete="off"
-              placeholder={copy('Thử nhắn cho cả đội…', 'Try messaging the team…')}
+              placeholder={copy('Thử nhắn cho cả đội', 'Try messaging the team')}
               onChange={(event) => {
                 setDraft(event.target.value);
                 setPaused(true);
@@ -477,10 +337,10 @@ export default function PortalGroupChat() {
               disabled={!draft.trim()}
               aria-label={copy('Gửi tin nhắn mô phỏng', 'Send demo message')}
             >
-              <ArrowUp size={19} />
+              <ArrowUp size={22} aria-hidden="true" />
             </button>
           </form>
-          <span className="kg-sr-only" role="status">
+          <span className="kv-unseen" role="status">
             {announcement[locale]}
           </span>
         </div>

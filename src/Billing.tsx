@@ -11,11 +11,15 @@ import {
 } from 'lucide-react';
 import { Contract, Signature, keccak256, getAddress, hexlify, randomBytes } from 'ethers';
 import { api, ApiError, resetApiSession } from './api';
+import { dateLocale, tr } from './billing-text';
 import { BillingWallet, balance, fuji, legacySigner, type WalletMode } from './BillingWallet';
 import { walletForAccount, ensureAccountWallet } from './embedded-wallet';
 import { SponsoredCheckout } from './SponsoredCheckout';
 import { BankCheckout } from './BankCheckout';
-import { PortalThemeProvider, PortalThemeToggle } from './PortalTheme';
+import { PortalThemeProvider } from './PortalTheme';
+import { PortalLocaleProvider, usePortalLocale } from './PortalLocale';
+import SiteNav from './site/SiteNav';
+import SiteFooter from './site/SiteFooter';
 import { PlanBanners, type PlanTier } from './PlanBanners';
 import './billing.css';
 
@@ -184,14 +188,18 @@ function rejected(error: unknown) {
 
 export default function Billing({ rail = 'fuji' }: { rail?: 'bank' | 'fuji' }) {
   return (
-    <PortalThemeProvider>
-      <BillingContent rail={rail} />
-    </PortalThemeProvider>
+    <PortalLocaleProvider>
+      <PortalThemeProvider>
+        <BillingContent rail={rail} />
+      </PortalThemeProvider>
+    </PortalLocaleProvider>
   );
 }
 
 function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   const bank = rail === 'bank';
+  const { locale } = usePortalLocale();
+  const panelTop = useRef<HTMLDivElement>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [summary, setSummary] = useState<BillingSummary | null>(null);
   const [billingProfiles, setBillingProfiles] = useState<BillingProfiles | null>(null);
@@ -277,9 +285,11 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         const body = await readJson(response);
         if (response.status === 429)
           throw new Error(
-            'Có nhiều yêu cầu đăng nhập từ máy này. Chờ một phút rồi tải lại trang để tiếp tục với đơn hiện tại.',
+            tr(
+              'Có nhiều yêu cầu đăng nhập từ máy này. Chờ một phút rồi tải lại trang để tiếp tục với đơn hiện tại.',
+            ),
           );
-        if (!response.ok) throw new Error('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.');
+        if (!response.ok) throw new Error(tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'));
         const account = body.user as AuthUser | null | undefined;
         if (!mounted) return;
         if (account && typeof account.id === 'string') {
@@ -342,16 +352,16 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         if (response.status === 429)
           throw new Error(
             body.code === 'SIGNUP_DAILY_LIMIT'
-              ? 'Mạng này đã tạo quá nhiều tài khoản hôm nay. Hãy thử lại vào ngày mai.'
-              : 'Bạn đã thử nhiều lần. Hãy đợi một phút.',
+              ? tr('Mạng này đã tạo quá nhiều tài khoản hôm nay. Hãy thử lại vào ngày mai.')
+              : tr('Bạn đã thử nhiều lần. Hãy đợi một phút.'),
           );
-        if (response.status === 401) throw new Error('Email hoặc mật khẩu không đúng.');
+        if (response.status === 401) throw new Error(tr('Email hoặc mật khẩu không đúng.'));
         throw new Error(
-          responseMessage(body, 'Chưa đăng nhập được. Kiểm tra thông tin và thử lại.'),
+          responseMessage(body, tr('Chưa đăng nhập được. Kiểm tra thông tin và thử lại.')),
         );
       }
       if (!body.user || typeof (body.user as AuthUser).id !== 'string')
-        throw new Error('Chưa xác nhận được phiên đăng nhập. Hãy đăng nhập lại.');
+        throw new Error(tr('Chưa xác nhận được phiên đăng nhập. Hãy đăng nhập lại.'));
       resetApiSession();
       await ensureAccountWallet((body.user as AuthUser).id, (body.user as AuthUser).email);
       setUser(body.user as AuthUser);
@@ -366,8 +376,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   };
 
   const preparePayment = async (plan: Plan) => {
-    if (!boundWallet) return setError('Liên kết ví với tài khoản Kivuno trước khi thanh toán.');
-    if (!paymentReady) return setError('Hợp đồng thanh toán Fuji chưa được cấu hình.');
+    if (!boundWallet) return setError(tr('Liên kết ví với tài khoản Kivuno trước khi thanh toán.'));
+    if (!paymentReady) return setError(tr('Hợp đồng thanh toán Fuji chưa được cấu hình.'));
     if (!walletMode || pending) return;
     setBusy('prepare');
     setSelectedPlan(plan);
@@ -379,37 +389,41 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     try {
       const intent = await postJson<PaymentIntent>('/api/billing/intent', { plan });
       if (intent.plan !== plan)
-        throw new Error('Máy chủ trả về gói khác với lựa chọn. Tạo yêu cầu mới.');
+        throw new Error(tr('Máy chủ trả về gói khác với lựa chọn. Tạo yêu cầu mới.'));
       if (
         Number(config?.chainId ?? FIJI_CHAIN_ID) !== FIJI_CHAIN_ID ||
         intent.chainId !== FIJI_CHAIN_ID
       )
-        throw new Error('Yêu cầu thanh toán có chain ID không đúng. Không gửi giao dịch.');
+        throw new Error(tr('Yêu cầu thanh toán có chain ID không đúng. Không gửi giao dịch.'));
       if (!/^0x[0-9a-fA-F]{64}$/.test(intent.id) || /^0x0{64}$/i.test(intent.id))
-        throw new Error('Mã yêu cầu thanh toán không đúng định dạng bytes32. Không gửi giao dịch.');
+        throw new Error(
+          tr('Mã yêu cầu thanh toán không đúng định dạng bytes32. Không gửi giao dịch.'),
+        );
       if (!/^\d+$/.test(intent.amount))
-        throw new Error('Máy chủ trả về số tiền USDC không hợp lệ. Không gửi giao dịch.');
+        throw new Error(tr('Máy chủ trả về số tiền USDC không hợp lệ. Không gửi giao dịch.'));
       if (BigInt(intent.amount) !== BigInt(plan === 'plus' ? '2000000' : '6000000'))
-        throw new Error('Máy chủ trả về số USDC không đúng với gói. Không gửi giao dịch.');
+        throw new Error(tr('Máy chủ trả về số USDC không đúng với gói. Không gửi giao dịch.'));
       if (getAddress(intent.payer) !== getAddress(boundWallet))
-        throw new Error('Ví thanh toán khác ví đã liên kết. Không gửi giao dịch.');
+        throw new Error(tr('Ví thanh toán khác ví đã liên kết. Không gửi giao dịch.'));
       if (!config?.tokenAddress || getAddress(intent.token) !== getAddress(config.tokenAddress))
-        throw new Error('Token trong yêu cầu không khớp với token Fuji đã cấu hình.');
+        throw new Error(tr('Token trong yêu cầu không khớp với token Fuji đã cấu hình.'));
       if (
         !config?.contractAddress ||
         getAddress(intent.contract) !== getAddress(config.contractAddress)
       )
-        throw new Error('Hợp đồng trong yêu cầu không khớp với cấu hình Fuji.');
+        throw new Error(tr('Hợp đồng trong yêu cầu không khớp với cấu hình Fuji.'));
       const nowSeconds = Math.floor(Date.now() / 1000);
       const expiresAt = Date.parse(intent.expiresAt);
       const validBefore = Math.floor(expiresAt / 1000);
       if (!Number.isFinite(expiresAt) || validBefore <= nowSeconds + 60)
-        throw new Error('Yêu cầu thanh toán đã hết hạn hoặc sắp hết hạn. Tạo yêu cầu mới.');
+        throw new Error(tr('Yêu cầu thanh toán đã hết hạn hoặc sắp hết hạn. Tạo yêu cầu mới.'));
       if (validBefore > nowSeconds + 3600)
-        throw new Error('Thời hạn yêu cầu dài hơn mức hợp đồng Fuji cho phép. Tạo yêu cầu mới.');
+        throw new Error(
+          tr('Thời hạn yêu cầu dài hơn mức hợp đồng Fuji cho phép. Tạo yêu cầu mới.'),
+        );
       setIntentId(intent.id);
       setPreparedIntent(intent);
-      setNotice('Kiểm tra gói và số tiền trước khi xác nhận.');
+      setNotice(tr('Kiểm tra gói và số tiền trước khi xác nhận.'));
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -427,7 +441,11 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     else next.delete(profile.reservationId);
     if (billingProfiles.limit !== null && next.size > billingProfiles.limit) {
       setError(
-        `Gói ${billingProfiles.tier === 'plus' ? 'Plus' : 'Free'} hỗ trợ tối đa ${billingProfiles.limit} profile đang hoạt động.`,
+        tr(
+          'Gói {0} hỗ trợ tối đa {1} profile đang hoạt động.',
+          billingProfiles.tier === 'plus' ? 'Plus' : 'Free',
+          billingProfiles.limit,
+        ),
       );
       return;
     }
@@ -439,7 +457,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         reservationIds: [...next],
       });
       setBillingProfiles(updated);
-      setNotice('Đã lưu lựa chọn profile. Desktop sẽ đồng bộ trạng thái khóa khi kết nối lại.');
+      setNotice(tr('Đã lưu lựa chọn profile. Desktop sẽ đồng bộ trạng thái khóa khi kết nối lại.'));
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -460,7 +478,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         { ifAvailable: true },
         async (lock) => {
           if (!lock || localStorage.getItem(pendingKey(user.id)))
-            throw new Error('Một giao dịch đang chờ xác minh. Tải lại trang để kiểm tra.');
+            throw new Error(tr('Một giao dịch đang chờ xác minh. Tải lại trang để kiểm tra.'));
           await sendPayment();
         },
       );
@@ -474,44 +492,46 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     if (!intent || !user || !walletMode || pending) return;
     if (!boundWallet || getAddress(boundWallet) !== getAddress(intent.payer)) {
       setPreparedIntent(null);
-      return setError('Ví liên kết đã thay đổi. Tạo yêu cầu thanh toán mới.');
+      return setError(tr('Ví liên kết đã thay đổi. Tạo yêu cầu thanh toán mới.'));
     }
-    if (!paymentReady) return setError('Hợp đồng thanh toán Fuji hiện chưa sẵn sàng.');
+    if (!paymentReady) return setError(tr('Hợp đồng thanh toán Fuji hiện chưa sẵn sàng.'));
     setBusy('pay');
     setError('');
-    setNotice('Đang kiểm tra số dư trên Avalanche Fuji…');
+    setNotice(tr('Đang kiểm tra số dư trên Avalanche Fuji…'));
     try {
       if (Number((await fuji.getNetwork()).chainId) !== FIJI_CHAIN_ID)
-        throw new Error('Mạng thanh toán không phải Avalanche Fuji.');
+        throw new Error(tr('Mạng thanh toán không phải Avalanche Fuji.'));
       const funds = await balance(intent.payer, intent.token);
       if (funds.usdc < BigInt(intent.amount))
         throw new Error(
-          'Ví cần ít nhất ' +
+          tr('Ví cần ít nhất ') +
             planPrice[intent.plan] +
-            ' test USDC. Mở “Nạp token thử và sao lưu ví” để nhận token trên Fuji.',
+            tr(' test USDC. Mở “Nạp token thử và sao lưu ví” để nhận token trên Fuji.'),
         );
-      if (funds.gas === 0n) throw new Error('Ví cần test AVAX để trả phí giao dịch trên Fuji.');
+      if (funds.gas === 0n) throw new Error(tr('Ví cần test AVAX để trả phí giao dịch trên Fuji.'));
       let signer;
       if (walletMode === 'embedded') {
         const wallet = await walletForAccount(user.id, boundWallet, false);
-        if (!wallet) throw new Error('Mở lại ví Kivuno để tiếp tục.');
+        if (!wallet) throw new Error(tr('Mở lại ví Kivuno để tiếp tục.'));
         signer = wallet.connect(fuji);
       } else {
         const old = await legacySigner(boundWallet);
         await old.provider.send('wallet_switchEthereumChain', [{ chainId: '0xa869' }]);
         if (Number((await old.provider.getNetwork()).chainId) !== FIJI_CHAIN_ID)
-          throw new Error('Ví cũ chưa chuyển sang Fuji.');
+          throw new Error(tr('Ví cũ chưa chuyển sang Fuji.'));
         signer = old;
       }
       if (getAddress(await signer.getAddress()) !== getAddress(intent.payer))
-        throw new Error('Ví đang mở khác ví trả tiền. Mở lại ví đã liên kết.');
+        throw new Error(tr('Ví đang mở khác ví trả tiền. Mở lại ví đã liên kết.'));
       const currentTime = Math.floor(Date.now() / 1000);
       const validAfter = currentTime - 60;
       const validBefore = Math.floor(Date.parse(intent.expiresAt) / 1000);
       if (!Number.isFinite(validBefore) || validBefore <= currentTime + 30)
-        throw new Error('Yêu cầu thanh toán đã hết hạn. Tạo yêu cầu mới.');
+        throw new Error(tr('Yêu cầu thanh toán đã hết hạn. Tạo yêu cầu mới.'));
       if (validBefore > currentTime + 3600)
-        throw new Error('Thời hạn yêu cầu dài hơn mức hợp đồng Fuji cho phép. Tạo yêu cầu mới.');
+        throw new Error(
+          tr('Thời hạn yêu cầu dài hơn mức hợp đồng Fuji cho phép. Tạo yêu cầu mới.'),
+        );
       const nonce = hexlify(randomBytes(32));
       const signature = await signer.signTypedData(
         {
@@ -531,7 +551,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         },
       );
       const parsed = Signature.from(signature);
-      setNotice('Đang gửi giao dịch đã xác nhận lên Fuji…');
+      setNotice(tr('Đang gửi giao dịch đã xác nhận lên Fuji…'));
       const payment = new Contract(intent.contract, PAYMENT_ABI, signer);
       const call = await payment.pay.populateTransaction(
         intent.id,
@@ -546,7 +566,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
       const [gasLimit, fees] = await Promise.all([signer.estimateGas(call), fuji.getFeeData()]);
       const maxFee = fees.maxFeePerGas ?? fees.gasPrice;
       if (!maxFee || gasLimit * maxFee > funds.gas)
-        throw new Error('Ví chưa đủ test AVAX cho phí giao dịch trên Fuji.');
+        throw new Error(tr('Ví chưa đủ test AVAX cho phí giao dịch trên Fuji.'));
       const remember = (hash: string) => {
         localStorage.setItem(pendingKey(user.id), JSON.stringify({ id: intent.id, hash }));
         setTxHash(hash);
@@ -569,11 +589,11 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         hash = tx.hash;
         remember(hash);
       }
-      setNotice('Đã gửi giao dịch. Đang đợi xác nhận trên Avalanche Fuji…');
+      setNotice(tr('Đã gửi giao dịch. Đang đợi xác nhận trên Avalanche Fuji…'));
       const receipt = await fuji.waitForTransaction(hash, 1, 60_000);
       if (receipt?.status === 0) {
         finishPending();
-        throw new Error('Giao dịch không thành công. Kivuno chưa cấp quyền.');
+        throw new Error(tr('Giao dịch không thành công. Kivuno chưa cấp quyền.'));
       }
       const verification = await postJson<Record<string, unknown>>('/api/billing/verify', {
         intentId: intent.id,
@@ -584,15 +604,15 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         finishPending();
         setCheckout(false);
         setSelectedBanner(null);
-        setNotice('Thanh toán đã được xác minh. Đang cập nhật quyền Kivuno…');
+        setNotice(tr('Thanh toán đã được xác minh. Đang cập nhật quyền Kivuno…'));
         await refreshSummary();
-        setNotice('Gói Kivuno đã được cập nhật sau khi xác minh giao dịch Fuji.');
+        setNotice(tr('Gói Kivuno đã được cập nhật sau khi xác minh giao dịch Fuji.'));
       } else {
-        setNotice('Receipt đã có. Máy chủ đang xác minh; kiểm tra lại sau ít phút.');
+        setNotice(tr('Receipt đã có. Máy chủ đang xác minh; kiểm tra lại sau ít phút.'));
       }
     } catch (cause) {
       const message = rejected(cause)
-        ? 'Bạn đã từ chối chữ ký hoặc giao dịch. Kivuno chưa ghi nhận thanh toán.'
+        ? tr('Bạn đã từ chối chữ ký hoặc giao dịch. Kivuno chưa ghi nhận thanh toán.')
         : (cause as Error).message;
       setError(message);
     } finally {
@@ -603,7 +623,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   const cancelPayment = () => {
     setPreparedIntent(null);
     setIntentId('');
-    setNotice('Đã hủy yêu cầu thanh toán. Chưa có giao dịch nào được gửi.');
+    setNotice(tr('Đã hủy yêu cầu thanh toán. Chưa có giao dịch nào được gửi.'));
     setError('');
   };
 
@@ -611,7 +631,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     if (!intentId || !txHash) return;
     setBusy('verify');
     setError('');
-    setNotice('Đang xác minh transaction trên RPC Fuji…');
+    setNotice(tr('Đang xác minh transaction trên RPC Fuji…'));
     try {
       const verification = await postJson<Record<string, unknown>>('/api/billing/verify', {
         intentId,
@@ -623,8 +643,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         setCheckout(false);
         setSelectedBanner(null);
         await refreshSummary();
-        setNotice('Thanh toán đã được xác minh và quyền Kivuno đã được cập nhật.');
-      } else setNotice('Transaction vẫn đang chờ xác minh. Bạn có thể thử lại.');
+        setNotice(tr('Thanh toán đã được xác minh và quyền Kivuno đã được cập nhật.'));
+      } else setNotice(tr('Transaction vẫn đang chờ xác minh. Bạn có thể thử lại.'));
     } catch (cause) {
       if (
         cause instanceof ApiError &&
@@ -675,7 +695,10 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
       await postJson('/api/billing/trial', { plan: selectedBanner });
       await refreshSummary();
       setNotice(
-        `Đã kích hoạt ${selectedBanner === 'plus' ? 'Plus' : 'Max'} trong 30 ngày. Không tự gia hạn.`,
+        tr(
+          'Đã kích hoạt {0} trong 30 ngày. Không tự gia hạn.',
+          selectedBanner === 'plus' ? 'Plus' : 'Max',
+        ),
       );
     } catch (cause) {
       setError((cause as Error).message);
@@ -687,12 +710,14 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   const selectedName = selectedPlan === 'plus' ? 'Plus' : 'Max';
   const actionFor = (plan: PlanTier) => {
     if (!user || !summary)
-      return plan === 'free' ? 'Xem gói miễn phí' : 'Xem gói ' + (plan === 'plus' ? 'Plus' : 'Max');
-    if (plan === 'free') return activePaidPlan ? 'Xem gói Free' : 'Gói đang dùng';
+      return plan === 'free'
+        ? tr('Xem gói miễn phí')
+        : tr('Xem gói ') + (plan === 'plus' ? 'Plus' : 'Max');
+    if (plan === 'free') return activePaidPlan ? tr('Xem gói Free') : tr('Gói đang dùng');
     const name = plan === 'plus' ? 'Plus' : 'Max';
     if (activePaidPlan && tier === plan)
-      return summary.trial?.active ? 'Mua gói ' + name : 'Gia hạn ' + name;
-    return activePaidPlan && tier === 'max' ? 'Đổi sang ' + name : 'Nâng cấp lên ' + name;
+      return summary.trial?.active ? tr('Mua gói ') + name : tr('Gia hạn ') + name;
+    return activePaidPlan && tier === 'max' ? tr('Đổi sang ') + name : tr('Nâng cấp lên ') + name;
   };
   const activePlanTitle = useMemo(
     () => (activePaidPlan ? (tier === 'plus' ? 'Plus' : 'Max') : 'Free'),
@@ -700,56 +725,37 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   );
 
   return (
-    <main className="billing-page">
-      <header className="billing-header">
-        <a className="billing-brand" href="/" aria-label="Kivuno — về trang chủ">
-          <img src="/kivuno.svg" alt="" width="36" height="36" />
-          <span>Kivuno</span>
-        </a>
-        <div className="billing-header-actions">
-          <PortalThemeToggle />
-          <a className="billing-back" href="/">
-            <ArrowLeft size={16} /> Trang chủ
-          </a>
-        </div>
-      </header>
-
+    <main className="kv-site billing-page">
+      <SiteNav
+        page="plans"
+        account={loading ? undefined : user}
+        onAccount={() => {
+          if (user) panelTop.current?.scrollIntoView();
+          else {
+            setAuthMode('signin');
+            setShowSignIn(true);
+          }
+        }}
+      />
       <section className="billing-shell" aria-labelledby="billing-title">
-        <div className="billing-intro">
-          <h1 id="billing-title">Gói &amp; thanh toán</h1>
-          <p>
-            {user
-              ? 'Quản lý gói cho tài khoản Kivuno của bạn.'
-              : 'Chọn gói để xem chi tiết. Đăng nhập bằng tài khoản dùng trong Kivuno để mua hoặc gia hạn.'}
-          </p>
+        <div className="billing-intro" ref={panelTop}>
+          <h1 id="billing-title">{tr('Gói & thanh toán')}</h1>
         </div>
-        {!user && !loading && !selectedBanner && !showSignIn && !checkout && (
-          <button
-            className="billing-secondary"
-            type="button"
-            onClick={() => {
-              setAuthMode('signin');
-              setShowSignIn(true);
-            }}
-          >
-            Đăng nhập để xem gói của tôi
-          </button>
-        )}
-        {loading && <p role="status">Đang tải thông tin tài khoản…</p>}
+        {loading && <p role="status">{tr('Đang tải thông tin tài khoản…')}</p>}
         {user && (
           <div className="billing-current billing-account-summary">
             <div>
-              <span>Gói hiện tại</span>
+              <span>{tr('Gói hiện tại')}</span>
               <strong>
-                {summary ? activePlanTitle : 'Đang chờ thông tin gói'}
-                {activePaidPlan && summary?.trial?.active ? ' · Dùng thử' : ''}
+                {summary ? activePlanTitle : tr('Đang chờ thông tin gói')}
+                {activePaidPlan && summary?.trial?.active ? tr(' · Dùng thử') : ''}
               </strong>
               <span>{user.email}</span>
             </div>
             {activePaidPlan && paidUntil && (
               <time dateTime={paidUntil}>
-                Hết hạn{' '}
-                {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(
+                {tr('Hết hạn')}{' '}
+                {new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium' }).format(
                   new Date(paidUntil),
                 )}
               </time>
@@ -760,12 +766,13 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
               disabled={busy !== ''}
               onClick={() => void signOut()}
             >
-              Đăng xuất
+              {tr('Đăng xuất')}
             </button>
           </div>
         )}
         {!checkout && (
           <PlanBanners
+            locale={locale}
             actionLabel={actionFor}
             selected={selectedBanner}
             onSelect={choosePlan}
@@ -783,12 +790,18 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
           <div className="billing-panel" ref={panel}>
             {loading ? (
               <div className="billing-loading" role="status">
-                <LoaderCircle className="billing-spin" size={20} /> Đang tải tài khoản…
+                <LoaderCircle className="billing-spin" size={20} /> {tr('Đang tải tài khoản…')}
               </div>
             ) : !user ? (
               <form className="billing-auth" onSubmit={(event) => void beginAuth(event)}>
                 <div className="billing-panel-heading">
-                  <h2 tabIndex={-1}>{authMode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}</h2>
+                  <h2 tabIndex={-1}>
+                    {authMode === 'signup'
+                      ? tr('Tạo tài khoản')
+                      : selectedBanner && selectedBanner !== 'free'
+                        ? tr('Đăng nhập để dùng {0}', selectedBanner === 'plus' ? 'Plus' : 'Max')
+                        : tr('Đăng nhập')}
+                  </h2>
                   <button
                     className="billing-switch"
                     type="button"
@@ -802,12 +815,12 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                     }}
                     disabled={busy !== ''}
                   >
-                    Đóng
+                    {tr('Đóng')}
                   </button>
                 </div>
                 {authMode === 'signup' && (
                   <label className="billing-field">
-                    Tên của bạn
+                    {tr('Tên của bạn')}
                     <input
                       value={name}
                       onChange={(event) => setName(event.target.value)}
@@ -832,7 +845,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                   />
                 </label>
                 <label className="billing-field">
-                  Mật khẩu
+                  {tr('Mật khẩu')}
                   <input
                     type="password"
                     value={password}
@@ -843,11 +856,11 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                     required
                     disabled={busy !== ''}
                   />
-                  {authMode === 'signup' && <small>Tối thiểu 12 ký tự.</small>}
+                  {authMode === 'signup' && <small>{tr('Tối thiểu 12 ký tự.')}</small>}
                 </label>
                 {authMode === 'signin' && (
                   <a className="billing-switch billing-forgot" href="/forgot-password">
-                    Quên mật khẩu?
+                    {tr('Quên mật khẩu?')}
                   </a>
                 )}
                 {error && (
@@ -861,7 +874,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                   ) : (
                     <ArrowUpRight size={17} />
                   )}
-                  {authMode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}
+                  {authMode === 'signup' ? tr('Tạo tài khoản') : tr('Đăng nhập')}
                 </button>
                 <button
                   className="billing-switch"
@@ -873,8 +886,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                   disabled={busy !== ''}
                 >
                   {authMode === 'signup'
-                    ? 'Đã có tài khoản? Đăng nhập'
-                    : 'Chưa có tài khoản? Đăng ký'}
+                    ? tr('Đã có tài khoản? Đăng nhập')
+                    : tr('Chưa có tài khoản? Đăng ký')}
                 </button>
               </form>
             ) : (
@@ -883,22 +896,29 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                   <div className="billing-plan-actions">
                     {selectedBanner && (
                       <h2 tabIndex={-1}>
-                        {selectedBanner === 'free' ? 'Gói Free' : actionFor(selectedBanner)}
+                        {selectedBanner === 'free' ? tr('Gói Free') : actionFor(selectedBanner)}
                       </h2>
                     )}
                     {selectedBanner === 'free' && (
                       <p>
-                        Gói Free gồm 3 hồ sơ nhà cung cấp và tối đa 3 người mỗi nhóm. Gói này miễn
-                        phí.
+                        {tr(
+                          'Gói Free gồm 3 hồ sơ nhà cung cấp và tối đa 3 người mỗi nhóm. Gói này miễn phí.',
+                        )}
                       </p>
                     )}
                     {selectedBanner && selectedBanner !== 'free' && (
                       <p>
                         {activePaidPlan && !summary?.trial?.active
                           ? tier === selectedBanner
-                            ? 'Gia hạn cùng gói sẽ nối thêm 30 ngày. Bạn xác nhận trước khi thanh toán.'
-                            : 'Đổi gói bắt đầu kỳ mới ngay. Thời gian còn lại của gói cũ sẽ không được cộng hoặc hoàn lại.'
-                          : 'Mỗi lần mua có hiệu lực 30 ngày. Bạn tự quyết định khi nào gia hạn.'}
+                            ? tr(
+                                'Gia hạn cùng gói sẽ nối thêm 30 ngày. Bạn xác nhận trước khi thanh toán.',
+                              )
+                            : tr(
+                                'Đổi gói bắt đầu kỳ mới ngay. Thời gian còn lại của gói cũ sẽ không được cộng hoặc hoàn lại.',
+                              )
+                          : tr(
+                              'Mỗi lần mua có hiệu lực 30 ngày. Bạn tự quyết định khi nào gia hạn.',
+                            )}
                       </p>
                     )}
                     {selectedBanner && selectedBanner !== 'free' && summary?.trial?.eligible && (
@@ -913,7 +933,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                         ) : (
                           <ArrowUpRight size={17} />
                         )}
-                        Dùng thử 30 ngày · {selectedBanner === 'plus' ? 'Plus' : 'Max'}
+                        {tr('Dùng thử 30 ngày ·')} {selectedBanner === 'plus' ? 'Plus' : 'Max'}
                       </button>
                     )}
                     {selectedBanner && selectedBanner !== 'free' && (
@@ -923,12 +943,13 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                         disabled={busy !== ''}
                         onClick={() => setCheckout(true)}
                       >
-                        {bank ? 'Xem báo giá QR mô phỏng' : 'Tiếp tục thanh toán'} · {selectedName}
+                        {bank ? tr('Xem báo giá QR mô phỏng') : tr('Tiếp tục thanh toán')} ·{' '}
+                        {selectedName}
                       </button>
                     )}
                     {selectedBanner === 'free' && (
                       <a className="billing-download" href="/?download">
-                        <ArrowUpRight size={17} /> Tải Kivuno
+                        <ArrowUpRight size={17} /> {tr('Tải Kivuno')}
                       </a>
                     )}
                     {error && (
@@ -953,8 +974,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                     >
                       <div className="billing-profile-heading">
                         <div>
-                          <span className="billing-step">Profile theo gói</span>
-                          <h3 id="billing-profiles-title">Chọn profile đang hoạt động</h3>
+                          <span className="billing-step">{tr('Profile theo gói')}</span>
+                          <h3 id="billing-profiles-title">{tr('Chọn profile đang hoạt động')}</h3>
                         </div>
                         <span className="billing-profile-count">
                           {billingProfiles.profiles.filter((profile) => profile.selected).length} /{' '}
@@ -962,9 +983,9 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                         </span>
                       </div>
                       <p>
-                        Profile vượt giới hạn vẫn được giữ lại nhưng tạm khóa. Bỏ chọn một profile
-                        đang hoạt động trước, rồi chọn profile muốn mở; desktop đồng bộ khi kết nối
-                        lại.
+                        {tr(
+                          'Profile vượt giới hạn vẫn được giữ lại nhưng tạm khóa. Bỏ chọn một profile đang hoạt động trước, rồi chọn profile muốn mở; desktop đồng bộ khi kết nối lại.',
+                        )}
                       </p>
                       <div className="billing-profile-list">
                         {billingProfiles.profiles.map((profile) => (
@@ -983,11 +1004,12 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                             <span className="billing-profile-copy">
                               <strong>{profile.name}</strong>
                               <small>
-                                {profile.provider} · thiết bị …{profile.deviceId.slice(-4)}
+                                {profile.provider} {tr('· thiết bị …')}
+                                {profile.deviceId.slice(-4)}
                               </small>
                             </span>
                             <span className="billing-profile-state">
-                              {profile.selected ? 'Đang mở' : 'Đang khóa'}
+                              {profile.selected ? tr('Đang mở') : tr('Đang khóa')}
                             </span>
                           </label>
                         ))}
@@ -1010,22 +1032,22 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                   <>
                     {!busy && !pending && !preparedIntent && (
                       <a className="billing-switch" href="/billing">
-                        Quay lại danh sách gói
+                        {tr('Quay lại danh sách gói')}
                       </a>
                     )}
                     <h2 tabIndex={-1}>
                       {bank
-                        ? 'Thanh toán QR mô phỏng'
+                        ? tr('Thanh toán QR mô phỏng')
                         : pending
-                          ? 'Đối chiếu giao dịch Fuji'
-                          : 'Thanh toán gói ' + selectedName}
+                          ? tr('Đối chiếu giao dịch Fuji')
+                          : tr('Thanh toán gói ') + selectedName}
                     </h2>
                     <p>
                       {bank
-                        ? 'Kiểm tra báo giá VND trước khi tạo đơn thử.'
+                        ? tr('Kiểm tra báo giá VND trước khi tạo đơn thử.')
                         : pending
-                          ? 'Kiểm tra trạng thái giao dịch đã gửi và quyền sử dụng gói.'
-                          : 'Kiểm tra ví và số dư Fuji, sau đó xem lại yêu cầu trước khi ký.'}
+                          ? tr('Kiểm tra trạng thái giao dịch đã gửi và quyền sử dụng gói.')
+                          : tr('Kiểm tra ví và số dư Fuji, sau đó xem lại yêu cầu trước khi ký.')}
                     </p>
                     {summary?.account?.id === user.id && (
                       <BillingWallet
@@ -1058,8 +1080,12 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                           <p className="billing-config-note" role="status">
                             <CircleAlert size={16} />
                             {Number(config?.chainId ?? FIJI_CHAIN_ID) !== FIJI_CHAIN_ID
-                              ? 'Cấu hình thanh toán không trỏ tới Fuji. Giao dịch đã bị khóa để tránh gửi nhầm mạng.'
-                              : 'Thanh toán Fuji đang chờ địa chỉ token và hợp đồng. Bạn có thể liên kết ví; chưa thể tạo giao dịch.'}
+                              ? tr(
+                                  'Cấu hình thanh toán không trỏ tới Fuji. Giao dịch đã bị khóa để tránh gửi nhầm mạng.',
+                                )
+                              : tr(
+                                  'Thanh toán Fuji đang chờ địa chỉ token và hợp đồng. Bạn có thể liên kết ví; chưa thể tạo giao dịch.',
+                                )}
                           </p>
                         )}
                         {preparedIntent && (
@@ -1069,24 +1095,26 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                           >
                             <div className="billing-review-heading">
                               <div>
-                                <span className="billing-step">Xác nhận trước khi ký</span>
-                                <h3 id="billing-review-title">Kiểm tra yêu cầu thanh toán</h3>
+                                <span className="billing-step">{tr('Xác nhận trước khi ký')}</span>
+                                <h3 id="billing-review-title">
+                                  {tr('Kiểm tra yêu cầu thanh toán')}
+                                </h3>
                               </div>
                               <span className="billing-review-chain">Fuji · 43113</span>
                             </div>
                             <div className="billing-review-price">
                               <strong>{planPrice[preparedIntent.plan]} test USDC</strong>
                               <span>
-                                {preparedIntent.plan === 'plus' ? 'Plus' : 'Max'} · 30 ngày
+                                {preparedIntent.plan === 'plus' ? 'Plus' : 'Max'} {tr('· 30 ngày')}
                               </span>
                             </div>
                             <dl className="billing-review-details">
                               {' '}
                               <div>
-                                <dt>Yêu cầu hết hạn</dt>
+                                <dt>{tr('Yêu cầu hết hạn')}</dt>
                                 <dd>
                                   <time dateTime={preparedIntent.expiresAt}>
-                                    {new Intl.DateTimeFormat('vi-VN', {
+                                    {new Intl.DateTimeFormat(dateLocale(), {
                                       dateStyle: 'medium',
                                       timeStyle: 'short',
                                     }).format(new Date(preparedIntent.expiresAt))}
@@ -1095,10 +1123,10 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                               </div>
                             </dl>
                             <details className="billing-transaction-details">
-                              <summary>Địa chỉ ví và hợp đồng</summary>
+                              <summary>{tr('Địa chỉ ví và hợp đồng')}</summary>
                               <dl className="billing-review-details">
                                 <div>
-                                  <dt>Ví trả tiền</dt>
+                                  <dt>{tr('Ví trả tiền')}</dt>
                                   <dd>
                                     <code>{getAddress(preparedIntent.payer)}</code>
                                   </dd>
@@ -1110,14 +1138,14 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                                   </dd>
                                 </div>
                                 <div>
-                                  <dt>Hợp đồng nhận giao dịch</dt>
+                                  <dt>{tr('Hợp đồng nhận giao dịch')}</dt>
                                   <dd>
                                     <code>{getAddress(preparedIntent.contract)}</code>
                                   </dd>
                                 </div>
                                 {config?.treasuryAddress && (
                                   <div>
-                                    <dt>Kho nhận USDC</dt>
+                                    <dt>{tr('Kho nhận USDC')}</dt>
                                     <dd>
                                       <code>{getAddress(config.treasuryAddress)}</code>
                                     </dd>
@@ -1126,8 +1154,9 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                               </dl>
                             </details>
                             <p className="billing-review-note">
-                              Hợp đồng nhận chữ ký USDC đúng số tiền này rồi chuyển vào kho nhận.
-                              Giao dịch cần thêm test AVAX để trả gas; không có gia hạn tự động.
+                              {tr(
+                                'Hợp đồng nhận chữ ký USDC đúng số tiền này rồi chuyển vào kho nhận. Giao dịch cần thêm test AVAX để trả gas; không có gia hạn tự động.',
+                              )}
                             </p>
                             <div className="billing-review-actions">
                               <button
@@ -1141,7 +1170,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                                 ) : (
                                   <ShieldCheck size={17} />
                                 )}
-                                Thanh toán {planPrice[preparedIntent.plan]} test USDC
+                                {tr('Thanh toán')} {planPrice[preparedIntent.plan]} test USDC
                               </button>
                               <button
                                 className="billing-secondary"
@@ -1149,7 +1178,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                                 onClick={cancelPayment}
                                 disabled={busy !== ''}
                               >
-                                Hủy yêu cầu
+                                {tr('Hủy yêu cầu')}
                               </button>
                             </div>
                           </section>
@@ -1184,7 +1213,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                               ) : (
                                 <ArrowUpRight size={14} />
                               )}
-                              Kiểm tra quyền
+                              {tr('Kiểm tra quyền')}
                             </button>
                           </div>
                         )}
@@ -1202,26 +1231,28 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                             ) : (
                               <ArrowUpRight size={17} />
                             )}
-                            Tiếp tục với {planPrice[selectedPlan]} test USDC
+                            {tr('Tiếp tục với')} {planPrice[selectedPlan]} test USDC
                           </button>
                         )}
                         <div className="billing-terms">
                           <p>
-                            <ShieldCheck size={15} /> Mỗi lần mua cần bạn xác nhận. Người mua trả
-                            gas bằng test AVAX.
+                            <ShieldCheck size={15} />{' '}
+                            {tr('Mỗi lần mua cần bạn xác nhận. Người mua trả gas bằng test AVAX.')}
                           </p>
                           <p>
-                            Không tự gia hạn. Gia hạn cùng gói sớm sẽ nối thêm 30 ngày; đổi tier bắt
-                            đầu kỳ mới ngay, thời gian cũ không được cộng hoặc hoàn lại.
+                            {tr(
+                              'Không tự gia hạn. Gia hạn cùng gói sớm sẽ nối thêm 30 ngày; đổi tier bắt đầu kỳ mới ngay, thời gian cũ không được cộng hoặc hoàn lại.',
+                            )}
                           </p>
                           <p>
-                            Fuji USDC chỉ dùng để thử nghiệm, không có giá trị tiền thật. Hãy sao
-                            lưu ví trước khi đổi thiết bị.
+                            {tr(
+                              'Fuji USDC chỉ dùng để thử nghiệm, không có giá trị tiền thật. Hãy sao lưu ví trước khi đổi thiết bị.',
+                            )}
                           </p>
                         </div>
                         <div className="billing-config-foot">
                           <span>
-                            <LockKeyhole size={13} /> Ví thanh toán Fuji
+                            <LockKeyhole size={13} /> {tr('Ví thanh toán Fuji')}
                           </span>
                           <span>Avalanche Fuji · chain {config?.chainId ?? FIJI_CHAIN_ID}</span>
                         </div>
@@ -1240,12 +1271,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         )}
       </section>
 
-      <footer className="billing-footer">
-        <span>© {new Date().getFullYear()} Kivuno</span>
-        <a href="https://build.avax.network" target="_blank" rel="noreferrer">
-          Avalanche <ExternalLink size={13} />
-        </a>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

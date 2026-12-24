@@ -103,9 +103,15 @@ test('sponsored checkout provisions the account wallet at signup and grants a re
     write: false,
     outfile: 'checkout.js',
     jsx: 'automatic',
+    loader: { '.woff2': 'dataurl' },
+    external: ['/art/*'],
     define: { 'process.env.NODE_ENV': '"production"' },
   });
   const context = await browser.newContext({ serviceWorkers: 'block' });
+  await context.addInitScript(() => {
+    // Blank frames have no storage.
+    if (location.origin !== 'null') localStorage.setItem('kivuno-portal-locale', 'vi');
+  });
   const browserErrors: string[] = [];
   context.on('page', (page) => page.on('pageerror', (error) => browserErrors.push(error.message)));
   const writes: string[] = [];
@@ -174,11 +180,11 @@ test('sponsored checkout provisions the account wallet at signup and grants a re
   await page.goto(origin + '/billing');
   await expect(page.locator('.plan-banner')).toHaveCount(3);
   await expect(page.locator('.billing-auth')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Đăng nhập để xem gói của tôi' }).click();
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.locator('.billing-auth')).toBeVisible();
   await page.getByRole('button', { name: 'Đóng', exact: true }).click();
   await page.locator('.plan-banner--plus').hover();
-  await expect(page.locator('.plan-banner--plus .plan-banner-bottom')).toHaveCSS('opacity', '1');
+  await expect(page.locator('.plan-banner--plus .plan-banner-action')).toHaveCSS('opacity', '1');
   await page.locator('.plan-banner--plus').click();
   await expect(page.getByRole('link', { name: 'Quên mật khẩu?' })).toHaveAttribute(
     'href',
@@ -201,7 +207,8 @@ test('sponsored checkout provisions the account wallet at signup and grants a re
   );
   const binding = store.get<{ id: string; address: string }>('billingWallet', account.id);
   assert.equal(await rpc.getBalance(binding.address), 0n);
-  await expect(page.getByRole('heading', { name: 'Thực trả: 0 USDC' })).toBeVisible();
+  await expect(page.getByText('Thực trả: 0 USDC', { exact: true })).toBeVisible();
+  await page.locator('details.billing-wallet-box summary').click();
   await expect(page.getByText(/Bạn không cần nạp USDC hoặc AVAX/)).toBeVisible();
   if (process.env.KIVUNO_BILLING_SCREENSHOTS) {
     await mkdir(process.env.KIVUNO_BILLING_SCREENSHOTS, { recursive: true });
@@ -218,7 +225,6 @@ test('sponsored checkout provisions the account wallet at signup and grants a re
       );
     }
   }
-  await page.getByText('Ví riêng của tài khoản', { exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Tải bản sao lưu mã hóa' }).click();
   const backupPath = await (await downloadPromise).path();

@@ -1,0 +1,100 @@
+/* The sign-in window of the desktop app. */
+.desktop-welcome {
+  min-height: 100svh;
+  background: radial-gradient(ellipse at 70% 0, #bca8dd2e, transparent 60%), #f7f7f4;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding: 50px 30px;
+  gap: 42px;
+  position: relative;
+}
+.desktop-welcome .portal-brand {
+  position: absolute;
+  top: 32px;
+  left: 32px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 20px;
+  letter-spacing: -0.05em;
+}
+.desktop-welcome .portal-brand img {
+  height: 42px;
+  width: 42px;
+}
+.desktop-welcome-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 28px;
+  max-width: 650px;
+}
+.desktop-welcome h1 {
+  font-size: clamp(72px, 12vw, 154px);
+  font-weight: 450;
+  letter-spacing: -0.075em;
+  line-height: 1;
+}
+.desktop-welcome footer {
+  position: absolute;
+  bottom: 28px;
+  color: #635c6d;
+  font-size: 11px;
+}
+.desktop-activation {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  align-items: center;
+}
+.desktop-activation > svg {
+  color: #7651c8;
+}
+.activation-code {
+  font-family: var(--mono);
+  font-size: 26px;
+  letter-spacing: 0.1em;
+}
+.desktop-welcome .portal-muted,
+.desktop-welcome .portal-status {
+  color: #635c6d;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+.desktop-welcome .button {
+  border-radius: 15px;
+  padding: 13px 20px;
+}
+.desktop-welcome .button.primary {
+  background: #d5ff5f;
+  color: #202118;
+  border-color: #d5ff5f;
+}
+.desktop-welcome {
+  background: radial-gradient(ellipse at 70% 0, #a88bfa18, transparent 60%), #141316;
+  color: #f7f7f4;
+}
+.desktop-welcome .portal-muted,
+.desktop-welcome .portal-status,
+.desktop-welcome footer {
+  color: #b8b2c2;
+}
+.desktop-welcome .button.primary {
+  background: #d5ff5f;
+  border-color: #d5ff5f;
+  color: #222619;
+}
+.desktop-activation > svg {
+  color: #d5ff5f;
+}
+@media (max-width: 700px) {
+  .desktop-welcome .portal-brand {
+    top: 24px;
+    left: 24px;
+  }
+}

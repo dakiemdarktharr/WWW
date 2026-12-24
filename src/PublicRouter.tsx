@@ -1,12 +1,44 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react';
+import type BillingPage from './Billing';
 import { flushSync } from 'react-dom';
 import { animate } from 'motion/mini';
-import './public-navigation.css';
 
-const loadPortal = () => import('./Portal');
-const loadBilling = () => import('./Billing');
-const Portal = lazy(loadPortal);
-const Billing = lazy(loadBilling);
+// A page that has loaded once is kept here and drawn at once. React.lazy would draw an empty
+// frame first, so the scroll position and focus would land on nothing.
+const loaded: { Portal?: ComponentType; Updates?: ComponentType; Billing?: typeof BillingPage } =
+  {};
+const loadPortal = async () => {
+  const page = await import('./Portal');
+  loaded.Portal = page.default;
+  return page;
+};
+const loadBilling = async () => {
+  const page = await import('./Billing');
+  loaded.Billing = page.default;
+  return page;
+};
+const loadUpdates = async () => {
+  const page = await import('./UpdatePatches');
+  loaded.Updates = page.default;
+  return page;
+};
+const LazyPortal = lazy(loadPortal);
+const LazyBilling = lazy(loadBilling);
+const LazyUpdates = lazy(loadUpdates);
+const loaders: Record<string, () => Promise<unknown>> = {
+  '/': loadPortal,
+  '/billing': loadBilling,
+  '/updates': loadUpdates,
+};
+/** A press starts the balloon under the pointer; the keyboard starts it from the link. */
+type Origin = { x: number; y: number };
+
+/** Lands on the part of the page the address names, or on the top. */
+function settle(url: URL) {
+  const target = url.hash.length > 1 && document.getElementById(url.hash.slice(1));
+  if (target) target.scrollIntoView({ behavior: 'instant' });
+  else window.scrollTo({ top: 0, behavior: 'instant' });
+}
 
 async function waitForVisuals(finished: Promise<unknown>) {
   let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -22,12 +54,13 @@ async function waitForVisuals(finished: Promise<unknown>) {
   }
 }
 
-// Cover / swap / reveal, with horizontal slats inspired by Motion's blinds.
+// A balloon swells from the link until it covers the page, the page changes underneath it,
+// and then the balloon lets its air out and shrinks away.
 // Keep ordinary anchors so downloads, new tabs and browser history still work.
 export default function PublicRouter() {
   const [route, setRoute] = useState(() => location.pathname + location.search);
   const busy = useRef(false);
-  const pending = useRef<{ url: URL; push: boolean } | null>(null);
+  const pending = useRef<{ url: URL; push: boolean; from?: Origin } | null>(null);
   const current = useRef(route);
 
   useEffect(() => {
@@ -40,18 +73,18 @@ export default function PublicRouter() {
       overlay?.remove();
       overlay = null;
     }
-    async function navigate(url: URL, push: boolean) {
+    async function navigate(url: URL, push: boolean, from?: Origin) {
       if (busy.current) {
-        pending.current = { url, push };
+        pending.current = { url, push, from };
         return;
       }
       if (url.pathname + url.search === current.current) return;
       busy.current = true;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const preload = url.pathname === '/billing' ? loadBilling() : loadPortal();
-      // Start fetching the next page while the slats close; never show a blank page.
+      const preload = (loaders[url.pathname] ?? loadPortal)();
+      // Start fetching the next page while the balloon fills; never show a blank page.
       let loadDeadline: ReturnType<typeof setTimeout> | undefined;
-      const loaded = Promise.race([
+      const arrived = Promise.race([
         preload.then(
           () => true,
           () => false,
@@ -63,36 +96,36 @@ export default function PublicRouter() {
       const previousFocus = document.activeElement;
       try {
         if (push && !reduced) {
+          const { x, y } = from ?? { x: innerWidth / 2, y: 0 };
+          const reach = Math.max(
+            Math.hypot(x, y),
+            Math.hypot(innerWidth - x, y),
+            Math.hypot(x, innerHeight - y),
+            Math.hypot(innerWidth - x, innerHeight - y),
+          );
           overlay = document.createElement('div');
-          overlay.className = 'kp-route-blinds';
+          overlay.className = 'kv-balloon';
           overlay.setAttribute('aria-hidden', 'true');
           overlay.setAttribute('popover', 'manual');
-          const count = Math.ceil(innerHeight / 72);
-          for (let i = 0; i < count; i++) {
-            const slat = document.createElement('div');
-            slat.className = 'kp-route-slat';
-            slat.style.top = `${(i / count) * 100}%`;
-            slat.style.height = `calc(${100 / count}% + 1px)`;
-            overlay.append(slat);
-          }
+          const size = reach * 2.16;
+          Object.assign(overlay.style, {
+            width: `${size}px`,
+            height: `${size}px`,
+            left: `${x - size / 2}px`,
+            top: `${y - size / 2}px`,
+          });
           document.body.append(overlay);
           if (typeof overlay.showPopover === 'function') overlay.showPopover();
-          const covered = await waitForVisuals(
-            Promise.all(
-              [...overlay.children].map((slat) => {
-                const animation = animate(
-                  slat,
-                  { transform: ['scaleY(0)', 'scaleY(1)'] },
-                  { duration: 0.42, ease: [0.76, 0, 0.24, 1] },
-                );
-                controls.push(animation);
-                return animation.finished;
-              }),
-            ),
+          const fill = animate(
+            overlay,
+            { transform: ['scale(0)', 'scale(1)'] },
+            { duration: 0.56, ease: [0.6, 0, 0.2, 1] },
           );
+          controls.push(fill);
+          const covered = await waitForVisuals(fill.finished);
           if (!covered) clearOverlay();
         }
-        if (!(await loaded)) {
+        if (!(await arrived)) {
           location.assign(url.href);
           return;
         }
@@ -100,7 +133,7 @@ export default function PublicRouter() {
         if (push) history.pushState(null, '', url.pathname + url.search + url.hash);
         current.current = url.pathname + url.search;
         flushSync(() => setRoute(current.current));
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        settle(url);
         // Let the preloaded page and theme commit before uncovering it.
         await waitForVisuals(
           new Promise<void>((resolve) =>
@@ -116,20 +149,13 @@ export default function PublicRouter() {
           heading.focus({ preventScroll: true });
         } else if (previousFocus instanceof HTMLElement) previousFocus.blur();
         if (overlay) {
-          await waitForVisuals(
-            Promise.all(
-              [...overlay.children].map((slat) => {
-                (slat as HTMLElement).style.transformOrigin = 'center bottom';
-                const animation = animate(
-                  slat,
-                  { transform: ['scaleY(1)', 'scaleY(0)'] },
-                  { duration: 0.52, ease: [0.76, 0, 0.24, 1] },
-                );
-                controls.push(animation);
-                return animation.finished;
-              }),
-            ),
+          const empty = animate(
+            overlay,
+            { transform: ['scale(1)', 'scale(0)'] },
+            { duration: 0.62, ease: [0.7, 0, 0.3, 1] },
           );
+          controls.push(empty);
+          await waitForVisuals(empty.finished);
         }
       } catch {
         // A failed animation should never leave an opaque page or break a link.
@@ -140,7 +166,7 @@ export default function PublicRouter() {
         busy.current = false;
         const next = pending.current;
         pending.current = null;
-        if (next && !disposed) void navigate(next.url, next.push);
+        if (next && !disposed) void navigate(next.url, next.push, next.from);
       }
     }
     function clicked(event: MouseEvent) {
@@ -161,10 +187,17 @@ export default function PublicRouter() {
       )
         return;
       const url = new URL(anchor.href);
-      if (url.origin !== location.origin || !['/', '/billing'].includes(url.pathname)) return;
+      if (url.origin !== location.origin || !(url.pathname in loaders)) return;
       if (url.pathname + url.search === current.current) return;
       event.preventDefault();
-      void navigate(url, true);
+      const box = anchor.getBoundingClientRect();
+      void navigate(
+        url,
+        true,
+        event.detail
+          ? { x: event.clientX, y: event.clientY }
+          : { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+      );
     }
     const popped = () => {
       void navigate(new URL(location.href), false);
@@ -180,6 +213,9 @@ export default function PublicRouter() {
   }, []);
 
   const url = new URL(route, location.origin);
+  const Portal = loaded.Portal ?? LazyPortal;
+  const Billing = loaded.Billing ?? LazyBilling;
+  const Updates = loaded.Updates ?? LazyUpdates;
   return (
     <Suspense fallback={null}>
       {url.pathname === '/billing' ? (
@@ -193,6 +229,8 @@ export default function PublicRouter() {
               : 'fuji'
           }
         />
+      ) : url.pathname === '/updates' ? (
+        <Updates key={route} />
       ) : (
         <Portal key={route} />
       )}

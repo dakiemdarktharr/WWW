@@ -24,7 +24,7 @@ const content = (
       <ClaudeConnectorGuide />
     ) : ['/forgot-password', '/reset-password'].includes(window.location.pathname) ? (
       <PasswordRecoveryPage />
-    ) : window.location.pathname === '/billing' ? (
+    ) : ['/billing', '/updates'].includes(window.location.pathname) ? (
       <PublicRouter />
     ) : ['localhost', '127.0.0.1', '[::1]', '::1'].includes(window.location.hostname) &&
       !new URLSearchParams(location.search).has('portal') ? (

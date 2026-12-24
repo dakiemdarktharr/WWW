@@ -9,6 +9,11 @@ try {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.clock.install();
+  await page.addInitScript(
+    () =>
+      localStorage.getItem('kivuno-portal-locale') ??
+      localStorage.setItem('kivuno-portal-locale', 'vi'),
+  );
   let decisions = 0;
   let rejectDecision = false;
   await context.route('https://consent.test/**', async (route) => {

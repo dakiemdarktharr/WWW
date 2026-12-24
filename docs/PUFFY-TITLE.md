@@ -10,11 +10,13 @@ model, external font or third-party mesh is used.
 
 - `public/art/kivuno-puffy-title.glb`: 24 separate, named letter meshes beneath
   four row groups and `EMPTY_Kivuno_Puffy_Title`.
-- `public/art/kivuno-puffy-title-poster.webp`: 1440 × 960 transparent fallback.
+- `public/art/kivuno-puffy-title-poster.webp`: 1500 × 1001 transparent fallback.
+- `scripts/compact-puffy-title.py`: stores the exported GLB with 16-bit positions and
+  8-bit normals. The scene restores each letter's size from `extras.unit`.
 - `scripts/build-puffy-title.py`: deterministic geometry, simulation, lighting,
   rendering and export pipeline. Fixed seeds preserve row variation.
 
-The release GLB contains **134,044 triangles**, is **2,439,940 bytes** and has
+The release GLB contains **134,044 triangles**, is **1,635,552 bytes** and has
 **zero nonmanifold edges**. Its material extension is `KHR_materials_clearcoat`.
 
 The GLB uses glTF's +Y up and faces a camera on +Z. Its centered bounds are

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Eye, Monitor } from 'lucide-react';
 import { api, ApiError, resetApiSession } from './api';
 import PortalAuth from './PortalAuth';
-import { PortalLanguage, PortalLocaleProvider, usePortalLocale } from './PortalLocale';
-import { PortalThemeProvider, PortalThemeToggle } from './PortalTheme';
+import { PortalLocaleProvider, usePortalLocale } from './PortalLocale';
+import { PortalThemeProvider } from './PortalTheme';
+import SiteNav from './site/SiteNav';
 import './billing.css';
 import './ClaudeConsent.css';
 
@@ -163,17 +164,8 @@ function ConsentForm() {
   const selectedGrant = data?.grants.find((grant) => grant.connectionId === selected);
   const accountLink = selectedGrant?.kind === 'account';
   return (
-    <main className="billing-page claude-consent">
-      <header className="billing-header">
-        <a className="billing-brand" href="/">
-          <img src="/kivuno.svg" width="30" height="30" alt="" />
-          Kivuno
-        </a>
-        <div className="billing-header-actions">
-          <PortalLanguage />
-          <PortalThemeToggle />
-        </div>
-      </header>
+    <main className="kv-site kv-page claude-consent">
+      <SiteNav page="other" />
       <section className="billing-panel claude-consent-panel" aria-labelledby="consent-heading">
         <h1 id="consent-heading">
           {vi ? 'Kết nối Claude với Kivuno' : 'Connect Claude to Kivuno'}

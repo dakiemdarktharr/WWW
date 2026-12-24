@@ -197,13 +197,16 @@ const english: Record<string, string> = {
   'chưa có bản tải': 'download not available',
 };
 const vietnamese = Object.fromEntries(Object.entries(english).map(([vi, en]) => [en, vi]));
+let active: PortalLocale = 'en';
+/** For text made outside React, such as error messages. Components should use the hook. */
+export const portalLocale = () => active;
 interface LocaleContext {
   locale: PortalLocale;
   setLocale: (locale: PortalLocale) => void;
   t: (text: string) => string;
 }
 const Context = createContext<LocaleContext>({
-  locale: 'vi',
+  locale: 'en',
   setLocale: () => {},
   t: (text) => text,
 });
@@ -216,11 +219,12 @@ export function PortalLocaleProvider({
 }) {
   const [locale, setLocale] = useState<PortalLocale>(() => {
     try {
-      return initialLocale ?? (localStorage.getItem('kivuno-portal-locale') === 'en' ? 'en' : 'vi');
+      return initialLocale ?? (localStorage.getItem('kivuno-portal-locale') === 'vi' ? 'vi' : 'en');
     } catch {
-      return 'vi';
+      return 'en';
     }
   });
+  active = locale;
   useEffect(() => {
     const previous = document.documentElement.lang;
     document.documentElement.lang = locale;

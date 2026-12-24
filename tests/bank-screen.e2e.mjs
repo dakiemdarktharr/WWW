@@ -12,6 +12,10 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true });
 try {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   context.setDefaultTimeout(15_000);
+  await context.addInitScript(() => {
+    // Blank frames have no storage.
+    if (location.origin !== 'null') localStorage.setItem('kivuno-portal-locale', 'vi');
+  });
   const page = await context.newPage();
   const unexpected = [];
   context.on('page', () => unexpected.push('Unexpected new tab or wallet popup'));

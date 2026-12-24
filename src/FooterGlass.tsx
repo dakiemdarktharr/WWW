@@ -20,7 +20,7 @@ export default function FooterGlass() {
       ([entry]) => {
         visible = entry.isIntersecting;
         scene?.setVisible(visible);
-        if (!visible || started) return;
+        if (started) return;
         started = true;
         void import('./footer-glass-scene')
           .then(({ createFooterGlassScene }) =>
@@ -40,7 +40,7 @@ export default function FooterGlass() {
       },
       { threshold: 0 },
     );
-    // The inner footer is fixed: observing it would load WebGL above the fold.
+    // The page mounts this when the footer should be prepared; it only paints when in view.
     observer.observe(footer);
     return () => {
       disposed = true;

@@ -1,5 +1,5 @@
 import {
-  ACESFilmicToneMapping,
+  NeutralToneMapping,
   Box3,
   DirectionalLight,
   DynamicDrawUsage,
@@ -71,7 +71,7 @@ export async function createTitleScene(
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
   renderer.setClearColor(0x000000, 0);
-  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.domElement.setAttribute('aria-hidden', 'true');
 
@@ -118,16 +118,18 @@ export async function createTitleScene(
   const rayPoint = new Vector2();
   let pressedSurface: Surface | null = null;
   const materials = new Set<MeshStandardMaterial>();
-  const originalColors = new Map<MeshStandardMaterial, number>();
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return;
     const geometry = object.geometry;
     const position = geometry.getAttribute('position');
     const normal = geometry.getAttribute('normal');
+    // The file stores 16-bit positions; go back to the size the letter was modelled at.
+    const unit = Number(object.userData.unit) || 1;
+    object.scale.divideScalar(unit);
     const rest = new Float32Array(position.count * 3);
     const normals = new Float32Array(normal.count * 3);
     for (let i = 0; i < position.count; i++) {
-      rest.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
+      rest.set([position.getX(i) * unit, position.getY(i) * unit, position.getZ(i) * unit], i * 3);
       normals.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 3);
     }
     geometry.setAttribute(
@@ -156,7 +158,6 @@ export async function createTitleScene(
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       if (!(material instanceof MeshStandardMaterial)) continue;
       materials.add(material);
-      originalColors.set(material, material.color.getHex());
     }
   });
 
@@ -178,22 +179,24 @@ export async function createTitleScene(
 
   function syncTheme() {
     const light = document.documentElement.dataset.portalTheme !== 'dark';
-    renderer.toneMappingExposure = light ? 0.86 : 1.04;
-    world.environmentIntensity = light ? 0.72 : 0.95;
-    key.intensity = light ? 1.9 : 2.8;
-    rim.intensity = light ? 1.2 : 1.9;
-    fill.intensity = light ? 0.5 : 0.9;
+    // The same balloons in both themes: daylight only needs a little less glow.
+    renderer.toneMappingExposure = light ? 0.94 : 1;
+    world.environmentIntensity = light ? 0.78 : 0.9;
+    key.intensity = light ? 2.1 : 2.5;
+    rim.intensity = light ? 1.1 : 1.6;
+    fill.intensity = light ? 0.6 : 0.8;
     for (const material of materials) {
       const name = material.name;
-      const color = name.includes('Lime')
-        ? 0x86b50c
-        : name.includes('Lilac')
-          ? 0x8b54cc
-          : name.includes('Pearl')
-            ? 0xb197ce
-            : 0x652bb9;
-      material.color.setHex(light ? color : originalColors.get(material)!);
-      material.roughness = light ? 0.29 : 0.235;
+      material.color.setHex(
+        name.includes('Lime')
+          ? 0xc8f53c
+          : name.includes('Lilac')
+            ? 0xa88bfa
+            : name.includes('Pearl')
+              ? 0xf0eafb
+              : 0x6d47d9,
+      );
+      material.roughness = 0.24;
     }
     host.dataset.titleTheme = light ? 'light' : 'dark';
     requestPaint();
@@ -474,7 +477,6 @@ export async function createTitleScene(
     activeSurfaces.clear();
     surfaces.clear();
     materials.clear();
-    originalColors.clear();
   }
   try {
     const environment = new RoomEnvironment();

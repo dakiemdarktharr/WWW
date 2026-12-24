@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { usePortalLocale } from './PortalLocale';
-import './portal-theme.css';
 
 export type PortalTheme = 'light' | 'dark';
 const storageKey = 'kivuno-portal-theme';

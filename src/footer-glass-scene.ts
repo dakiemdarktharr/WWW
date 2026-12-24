@@ -202,6 +202,9 @@ export async function createFooterGlassScene(
       environment.dispose();
       pmrem.dispose();
     }
+    // Built off the main thread: the glass is prepared while the visitor is still scrolling.
+    await renderer.compileAsync(world, camera);
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
     footer.addEventListener('pointermove', pointerMove, { passive: true });
     footer.addEventListener('pointerleave', resetLight);
@@ -211,6 +214,8 @@ export async function createFooterGlassScene(
     resizeObserver.observe(host);
     host.appendChild(renderer.domElement);
     resize();
+    // The first draw is the slow one, so it happens now and not when the footer arrives.
+    renderer.render(world, camera);
     if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
     return { setVisible, dispose };
   } catch (error) {

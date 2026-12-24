@@ -18,6 +18,7 @@ const result = await build({
   write: false,
   outdir: '.local/wallet-ui-bundle',
   loader: { '.woff2': 'dataurl' },
+  external: ['/art/*'],
   jsx: 'automatic',
   define: { 'process.env.NODE_ENV': '"production"' },
 });
@@ -93,6 +94,10 @@ try {
       });
     }
     return route.fulfill({ status: 404, body: 'not found' });
+  });
+  await context.addInitScript(() => {
+    // Blank frames have no storage.
+    if (location.origin !== 'null') localStorage.setItem('kivuno-portal-locale', 'vi');
   });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
@@ -188,7 +193,7 @@ try {
   const restoredSealed = JSON.parse(await readFile((await restoredDownload.path())!, 'utf8'));
   assert.deepEqual(restoredSealed, sealed);
 
-  await mkdir('.local/prism-qa', { recursive: true });
+  await mkdir('.local/bank-qa', { recursive: true });
   for (const theme of ['light', 'dark']) {
     if (theme === 'dark') await page.getByRole('button', { name: 'Giao diện tối' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-portal-theme', theme);
@@ -199,7 +204,7 @@ try {
         'No overflow ' + theme + width,
       );
       await page.screenshot({
-        path: '.local/prism-qa/bank-wallet-' + theme + '-' + width + '.png',
+        path: '.local/bank-qa/bank-wallet-' + theme + '-' + width + '.png',
         fullPage: true,
       });
     }

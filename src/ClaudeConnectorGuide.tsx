@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { claudeMcpPath, claudeConnectorInstallUrl } from '../shared/claude-web';
 import { claudeConnectorsUrl } from './ClaudeAccount';
-import { PortalLanguage, PortalLocaleProvider, usePortalLocale } from './PortalLocale';
-import { PortalThemeProvider, PortalThemeToggle } from './PortalTheme';
+import { PortalLocaleProvider, usePortalLocale } from './PortalLocale';
+import { PortalThemeProvider } from './PortalTheme';
+import SiteNav from './site/SiteNav';
 import './billing.css';
 import './ClaudeConnectorGuide.css';
 
@@ -23,12 +24,6 @@ function Guide({ vi }: { vi: boolean }) {
 
   return (
     <>
-      <p>
-        {vi
-          ? 'Dùng Claude để tóm tắt tiến độ, tìm vướng mắc hoặc xem nội dung bàn giao từ nhóm dự án bạn chủ động chia sẻ trong Kivuno.'
-          : 'Use Claude to summarize progress, find blockers, or review handoffs from a project group you choose to share in Kivuno.'}
-      </p>
-
       <section aria-labelledby="claude-guide-connect">
         <h2 id="claude-guide-connect">
           {vi ? 'Lần đầu thêm Kivuno vào Claude' : 'Add Kivuno to Claude for the first time'}
@@ -301,17 +296,8 @@ function ConnectorPage() {
     document.title = title + ' · Kivuno';
   }, [title]);
   return (
-    <div className="billing-page">
-      <header className="billing-header">
-        <a className="billing-brand" href="/">
-          <img src="/kivuno.svg" width="30" height="30" alt="" />
-          Kivuno
-        </a>
-        <div className="billing-header-actions">
-          <PortalLanguage />
-          <PortalThemeToggle />
-        </div>
-      </header>
+    <div className="kv-site kv-page">
+      <SiteNav page="other" />
       <main className="claude-guide">
         <h1>{title}</h1>
         {privacy ? <Privacy vi={vi} /> : <Guide vi={vi} />}

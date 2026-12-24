@@ -1,10 +1,36 @@
-import { ChevronDown } from 'lucide-react';
-import { useEffect, useRef } from 'react';
-import { usePortalLocale } from './PortalLocale';
+import { useEffect, useState } from 'react';
+import { PortalLocaleProvider, usePortalLocale } from './PortalLocale';
+import { PortalThemeProvider } from './PortalTheme';
+import SiteFooter from './site/SiteFooter';
+import SiteNav from './site/SiteNav';
 
 // Newest first. Add verified bug fixes here when publishing a release.
 // Sources: docs/RELEASE-*.md.
 const patches = [
+  {
+    version: '0.9.21',
+    date: '2026-11-22',
+    fixes: [
+      {
+        vi: 'Mua gói demo qua hợp đồng KivunoPlans trên Fuji. Bạn vẫn trả 0 USDC.',
+        en: 'Demo plan purchases go through the KivunoPlans contract on Fuji. You still pay 0 USDC.',
+      },
+    ],
+  },
+  {
+    version: '0.9.20',
+    date: '2026-11-22',
+    fixes: [
+      {
+        vi: 'Sửa trạng thái kết nối Claude và các nút chọn model.',
+        en: 'Fixed the Claude connection status and the model buttons.',
+      },
+      {
+        vi: 'Đăng nhập trên web không còn lẫn với bước ghép nối ứng dụng desktop.',
+        en: 'Signing in on the web is now separate from pairing the desktop app.',
+      },
+    ],
+  },
   {
     version: '0.9.19',
     date: '2026-11-22',
@@ -411,46 +437,64 @@ const patches = [
   },
 ] as const;
 
-export default function UpdatePatches() {
-  const { locale } = usePortalLocale();
-  const section = useRef<HTMLElement>(null);
+function Patches() {
+  const [account, setAccount] = useState<{ name: string; email: string } | null>();
   useEffect(() => {
-    if (location.hash !== '#updates') return;
-    // The portal is lazy-loaded, so the browser may resolve the fragment before
-    // this section exists. Resolve it once after the actual content mounts.
-    const frame = requestAnimationFrame(() =>
-      section.current?.scrollIntoView({ behavior: 'instant' }),
-    );
-    return () => cancelAnimationFrame(frame);
+    let current = true;
+    fetch('/api/auth/get-session', { credentials: 'same-origin' })
+      .then((response) => response.json())
+      .catch(() => null)
+      .then((session) => current && setAccount(session?.user ?? null));
+    return () => {
+      current = false;
+    };
   }, []);
-  const dateFormat = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
+  const { locale } = usePortalLocale();
+  const say = (vi: string, en: string) => (locale === 'vi' ? vi : en);
+  const title = say('Cập nhật', 'Updates');
+  useEffect(() => {
+    const previous = document.title;
+    document.title = `${title} · Kivuno`;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
+  const day = new Intl.DateTimeFormat(locale === 'vi' ? 'vi-VN' : 'en-US', {
     dateStyle: 'medium',
     timeZone: 'Asia/Ho_Chi_Minh',
   });
   return (
-    <section id="updates" ref={section} className="kp-updates" aria-labelledby="updates-heading">
-      <h2 id="updates-heading">Update patches</h2>
-      <div className="kp-patch-list">
-        {patches.map((patch, index) => (
-          <details className="kp-patch glass" key={patch.version} open={index === 0}>
-            <summary>
-              <strong>{patch.version}</strong>
-              {index === 0 && (
-                <span className="kp-patch-latest">{locale === 'vi' ? 'Mới nhất' : 'Latest'}</span>
-              )}
+    <main className="kv-site kv-page">
+      <SiteNav page="updates" account={account} />
+      <div className="kv-updates">
+        <h1>{title}</h1>
+        <ol>
+          {patches.map((patch) => (
+            <li key={patch.version}>
+              <h2>{patch.version}</h2>
               <time dateTime={patch.date}>
-                {dateFormat.format(new Date(`${patch.date}T12:00:00+07:00`))}
+                {day.format(new Date(`${patch.date}T12:00:00+07:00`))}
               </time>
-              <ChevronDown size={18} aria-hidden="true" />
-            </summary>
-            <ul>
-              {patch.fixes.map((fix) => (
-                <li key={fix.en}>{fix[locale]}</li>
-              ))}
-            </ul>
-          </details>
-        ))}
+              <ul>
+                {patch.fixes.map((fix) => (
+                  <li key={fix.en}>{fix[locale]}</li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
       </div>
-    </section>
+      <SiteFooter />
+    </main>
+  );
+}
+
+export default function UpdatePatches() {
+  return (
+    <PortalLocaleProvider>
+      <PortalThemeProvider>
+        <Patches />
+      </PortalThemeProvider>
+    </PortalLocaleProvider>
   );
 }
