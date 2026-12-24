@@ -14,6 +14,7 @@ type Grant = {
   approved: boolean;
   lastPoll: number;
   owner?: DesktopOwner;
+  client?: string;
 };
 export type DesktopDevice = {
   id: string;
@@ -57,7 +58,11 @@ export class DesktopIdentity {
     for (const [key, value] of this.limits) if (now - value.at > 60_000) this.limits.delete(key);
     for (const grant of this.store.all<Grant>('desktopGrant'))
       if (grant.expires < now) this.store.remove('desktopGrant', grant.id);
-    if (this.store.all('desktopGrant').length >= 100)
+    const grants = this.store.all<Grant>('desktopGrant');
+    const client = digest(ip);
+    if (grants.filter((grant) => !grant.approved && grant.client === client).length >= 20)
+      throw new DomainError('Too many unfinished sign-in requests. Try again later.', 429);
+    if (grants.length >= 100)
       throw new DomainError('Sign-in capacity reached. Try again later.', 429);
     const deviceCode = randomBytes(32).toString('base64url');
     const raw = randomBytes(5).toString('hex').toUpperCase();
@@ -71,6 +76,7 @@ export class DesktopIdentity {
       expires,
       approved: false,
       lastPoll: 0,
+      client,
     });
     return {
       deviceCode,

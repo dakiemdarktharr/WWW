@@ -8,6 +8,11 @@ export interface GroupPerson {
   id: string;
   name: string;
   state: 'invited' | 'active';
+  /**
+   * The invitation named an account ID or a verified email. A pending invitation
+   * without it predates that rule and cannot be accepted directly.
+   */
+  confirmed?: boolean;
   /** True when the owner has not assigned this person an active group seat. */
   quotaLocked?: boolean;
 }

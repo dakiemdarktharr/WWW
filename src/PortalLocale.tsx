@@ -153,6 +153,8 @@ const english: Record<string, string> = {
     'If macOS says it cannot verify the developer, go to System Settings → Privacy & Security → Open Anyway.',
   'Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.': 'Sign-in is unavailable. Please try again.',
   'Bạn đã thử nhiều lần. Vui lòng đợi một phút.': 'Too many attempts. Please wait a minute.',
+  'Mạng này đã tạo quá nhiều tài khoản hôm nay. Hãy thử lại vào ngày mai.':
+    'This network created too many accounts today. Please try again tomorrow.',
   'Email hoặc mật khẩu không đúng.': 'The email or password is incorrect.',
   'Email này đã có tài khoản. Chọn Đăng nhập để tiếp tục.':
     'This email already has an account. Log in to continue.',

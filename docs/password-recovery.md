@@ -11,7 +11,7 @@ Implementation is ready; production activation depends on credentials and a veri
 
 `cloud/runner.ts` forwards these variables into the persistent coordinator. Its runtime revision combines the payload digest with an HMAC of the normalized configuration, keyed by the auth secret. Changes to MongoDB, mail, origin, identity/gateway secrets or Fuji configuration trigger the coordinated drain/restart even when code is unchanged. Disabled optional variables are explicitly cleared. Secret rotation uses the validated running process's existing gateway secret to drain it, then starts the replacement with the new configuration. Do not revive an old revision to change auth state.
 
-MongoDB uses Better Auth's installed adapter with a client and transactions enabled. The 1.7.15 adapter creates required schema indexes before writes, including unique user emails/session tokens. The local SQLite adapter also enables transactions. Password hashing and verification remain Better Auth's implementation; no plaintext passwords are saved.
+MongoDB uses Better Auth's installed adapter with a client and transactions enabled. The installed adapter creates required schema indexes before writes, including unique user emails/session tokens. The local SQLite adapter also enables transactions. Password hashing and verification remain Better Auth's implementation; no plaintext passwords are saved.
 
 ## Recovery contract
 
@@ -21,6 +21,7 @@ MongoDB uses Better Auth's installed adapter with a client and transactions enab
 - Recovery tokens expire after 15 minutes and their identifiers are hashed in the database. The email link is fixed to `https://<public-origin>/reset-password#token=...`. Fragments do not reach HTTP access logs. The React page reads the fragment and removes it from visible history. No GET consumes a token; scanners cannot reset a password by following a link.
 - `POST /api/auth/reset-password` accepts only `{ token, newPassword }`, with a 12–128 character password. Token query parameters are refused. Every mutation requires the exact public origin. The UI confirms the password and applies `no-referrer`.
 - Better Auth consumes the token, revokes all browser sessions and writes the password in one transaction. Concurrent uses yield one success. The post-reset hook revokes the user's desktop devices, outstanding grants and coordinator browser-CSRF sessions. A confirmation email contains no password. The user must sign in again; reset does not create a session.
+- A completed reset also marks the address verified, which is the only way an address becomes verified. Verified addresses can receive group invitations by email; unverified ones cannot. There is no click-to-verify link, so a person who did not register an account cannot validate someone else's password by opening their mail.
 - Identity transactions and desktop grants are in separate databases. Desktop revocation is synchronous immediately after the identity commit; there is no distributed transaction. An unexpected process/storage failure between these operations requires operational investigation and account-session revocation, rather than claiming the whole distributed operation rolled back.
 
 ## Email design and tests

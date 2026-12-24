@@ -339,7 +339,12 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
       });
       const body = await readJson(response);
       if (!response.ok) {
-        if (response.status === 429) throw new Error('Bạn đã thử nhiều lần. Hãy đợi một phút.');
+        if (response.status === 429)
+          throw new Error(
+            body.code === 'SIGNUP_DAILY_LIMIT'
+              ? 'Mạng này đã tạo quá nhiều tài khoản hôm nay. Hãy thử lại vào ngày mai.'
+              : 'Bạn đã thử nhiều lần. Hãy đợi một phút.',
+          );
         if (response.status === 401) throw new Error('Email hoặc mật khẩu không đúng.');
         throw new Error(
           responseMessage(body, 'Chưa đăng nhập được. Kiểm tra thông tin và thử lại.'),

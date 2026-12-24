@@ -106,6 +106,7 @@ export class SharedGroups {
   constructor(
     private store: Store,
     private findUser: (account: string) => DesktopOwner | null | Promise<DesktopOwner | null>,
+    private emailVerification = false,
   ) {
     this.sade = new GroupSade(store);
     store.db.exec(
@@ -349,6 +350,12 @@ export class SharedGroups {
             403,
           );
         if (person.state !== 'invited') throw new DomainError('Invitation unavailable.', 409);
+        // An older invitation may have matched an address someone else registered first.
+        if (!person.confirmed)
+          throw new DomainError(
+            'This invitation was sent before email verification was required. Ask the group owner for the room ID and join with it.',
+            409,
+          );
         person.state = 'active';
         person.name = owner.name;
         return this.saveGroup(group);
@@ -421,11 +428,27 @@ export class SharedGroups {
       if (input.action === 'invite') {
         if (!isOwner) throw new DomainError('Only the group owner can invite accounts.', 403);
         const target = invitee;
-        if (!target) throw new DomainError('No Kivuno account matches that ID or email.', 404);
-        if (group.people.some((person) => person.id === target.id))
-          return { ...group, seatLimit: this.seatLimit(group.ownerId) };
-        this.assertVacantSeat(group);
-        group.people.push({ ...target, state: 'invited' });
+        // One answer for unknown and unverified addresses, so neither can be told apart.
+        if (!target)
+          throw new DomainError(
+            input.account.includes('@')
+              ? `This email cannot be invited: only verified addresses can. Share the room ID, or ask for their account ID (Copy account ID in Kivuno).${
+                  this.emailVerification
+                    ? ' They can verify the address with “Forgot password” on the Kivuno website.'
+                    : ''
+                }`
+              : 'No Kivuno account matches that ID.',
+            404,
+          );
+        const existing = group.people.find((person) => person.id === target.id);
+        if (existing) {
+          if (existing.state !== 'invited' || existing.confirmed)
+            return { ...group, seatLimit: this.seatLimit(group.ownerId) };
+          existing.confirmed = true;
+        } else {
+          this.assertVacantSeat(group);
+          group.people.push({ ...target, state: 'invited', confirmed: true });
+        }
       } else if (input.action === 'teammates') {
         const submitted = new Map(input.teammates.map((member) => [member.localId, member]));
         if (submitted.size !== input.teammates.length)
@@ -595,8 +618,9 @@ export function registerCollaboration(
   store: Store,
   identity: DesktopIdentity,
   findUser: (account: string) => DesktopOwner | null | Promise<DesktopOwner | null>,
+  emailVerification = false,
 ) {
-  const groups = new SharedGroups(store, findUser);
+  const groups = new SharedGroups(store, findUser, emailVerification);
   groups.retireGeminiShares();
   const limits = new Map<string, { count: number; at: number }>();
   app.post('/api/desktop/groups', async (request) => {

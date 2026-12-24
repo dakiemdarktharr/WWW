@@ -352,10 +352,16 @@ export async function buildApp(
       return owner;
     });
   if (desktopIdentity && options.cloud)
-    registerCollaboration(app, workspace.store, desktopIdentity, async (account) => {
-      const user = await options.cloud!.auth.findUser(account);
-      return user ? { id: user.id, name: user.name } : null;
-    });
+    registerCollaboration(
+      app,
+      workspace.store,
+      desktopIdentity,
+      async (account) => {
+        const user = await options.cloud!.auth.findUser(account);
+        return user ? { id: user.id, name: user.name } : null;
+      },
+      options.cloud.auth.emailVerification,
+    );
   if (desktopIdentity && options.cloud)
     registerClaudeWeb(app, workspace.store, desktopIdentity, {
       origin: options.cloud.origin,

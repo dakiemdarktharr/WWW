@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { betterAuth } from 'better-auth';
 import { getMigrations } from 'better-auth/db/migration';
@@ -12,6 +13,7 @@ import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import type { BetterAuthOptions } from 'better-auth';
 import type { AccountMailSender } from './account-mail.ts';
 import { passwordChangedEmail, resetEmail } from './reset-email.ts';
+import { clientNetwork } from './security.ts';
 
 const ownerEmail = 'owner@relay.invalid';
 const signup = z
@@ -23,6 +25,65 @@ const signup = z
   .strict();
 
 export type CloudUser = { id: string; name: string; email: string };
+
+// Per client, so one caller cannot use up the shared registration capacity.
+const signupPerMinute = 3;
+const signupPerDay = 10;
+
+/** Fixed-window counter held in memory. Keys are stored only as keyed hashes. */
+function windowLimiter(secret: string) {
+  const entries = new Map<string, { count: number; until: number }>();
+  return (key: string, max: number, duration: number) => {
+    const now = Date.now();
+    for (const [id, entry] of entries) if (entry.until <= now) entries.delete(id);
+    const digest = createHmac('sha256', secret).update(key).digest('hex');
+    const entry = entries.get(digest) || { count: 0, until: now + duration };
+    if (entries.size >= 5000 && !entries.has(digest)) return false;
+    entries.set(digest, entry);
+    return ++entry.count <= max;
+  };
+}
+
+/**
+ * Accounts created per client in the last day. Saved beside the workspace state because
+ * the hosted coordinator restarts often and would otherwise forget the count.
+ */
+function signupLedger(file: string, secret: string) {
+  const day = 24 * 60 * 60_000;
+  let entries: [string, number][] = [];
+  try {
+    const saved: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    if (Array.isArray(saved))
+      entries = saved.filter(
+        (entry): entry is [string, number] =>
+          Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'number',
+      );
+  } catch {
+    // A missing or damaged ledger only resets the daily allowance.
+  }
+  const save = () => {
+    try {
+      writeFileSync(`${file}.tmp`, JSON.stringify(entries), { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+    } catch {
+      // The in-memory count still applies until the next restart.
+    }
+  };
+  /** Holds a slot while the account is created; call the result to give it back. */
+  return (client: string) => {
+    const now = Date.now();
+    entries = entries.filter(([, at]) => now - at < day);
+    const key = createHmac('sha256', secret).update(`signup:${client}`).digest('hex');
+    if (entries.filter(([owner]) => owner === key).length >= signupPerDay) return null;
+    const entry: [string, number] = [key, now];
+    entries.push(entry);
+    save();
+    return () => {
+      entries = entries.filter((item) => item !== entry);
+      save();
+    };
+  };
+}
 
 export interface CloudAccess {
   origin: string;
@@ -67,7 +128,9 @@ export async function createCloudIdentity(options: {
         minPoolSize: 0,
         serverSelectionTimeoutMS: 10_000,
         connectTimeoutMS: 10_000,
-        timeoutMS: 15_000,
+        // The patched driver ignores timeoutMS, so bound each wait on the pool and socket.
+        socketTimeoutMS: 15_000,
+        waitQueueTimeoutMS: 15_000,
       });
       await mongo.connect();
       await mongo.db(databaseName).command({ ping: 1 });
@@ -155,6 +218,13 @@ export async function createCloudIdentity(options: {
         : {}),
       onPasswordReset: async ({ user }: { user: { id: string; email: string } }) => {
         revokeDesktop(user.id === owner.id ? 'workspace-owner' : user.id);
+        // Reset links only travel by email, so finishing one proves control of the address.
+        // The new password and revoked sessions also shut out whoever registered it first.
+        try {
+          await context.internalAdapter.updateUser(user.id, { emailVerified: true });
+        } catch {
+          // The password already changed; another reset can record the verification.
+        }
         if (options.sendMail)
           background(options.sendMail({ to: user.email, ...passwordChangedEmail(options.origin) }));
       },
@@ -162,16 +232,12 @@ export async function createCloudIdentity(options: {
   });
   let pendingRegistrations = 0;
   let registrationWindow = { at: Date.now(), attempts: 0 };
-  const recoveryLimits = new Map<string, { count: number; until: number }>();
-  const limit = (key: string, max: number, duration: number) => {
-    const now = Date.now();
-    for (const [id, entry] of recoveryLimits) if (entry.until <= now) recoveryLimits.delete(id);
-    const digest = createHmac('sha256', options.secret).update(key).digest('hex');
-    const entry = recoveryLimits.get(digest) || { count: 0, until: now + duration };
-    if (recoveryLimits.size >= 5000 && !recoveryLimits.has(digest)) return false;
-    recoveryLimits.set(digest, entry);
-    return ++entry.count <= max;
-  };
+  const limit = windowLimiter(options.secret);
+  const signupAttempt = windowLimiter(options.secret);
+  const reserveSignup = signupLedger(
+    path.join(options.directory, 'signup-limits.json'),
+    options.secret,
+  );
   const currentUser = async (headers: IncomingHttpHeaders): Promise<CloudUser | null> => {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(headers) });
     if (!session?.user) return null;
@@ -282,6 +348,13 @@ export async function createCloudIdentity(options: {
         input.data.email.endsWith('@kivuno.invalid')
       )
         return Response.json({ message: 'This email domain is reserved.' }, { status: 400 });
+      // Set by the authenticated gateway from the platform's own client address.
+      const client = clientNetwork(request.headers.get('x-relay-client-ip'));
+      if (client && !signupAttempt(client, signupPerMinute, 60_000))
+        return Response.json(
+          { code: 'SIGNUP_RATE_LIMIT', message: 'Wait a minute before trying again.' },
+          { status: 429, headers: { 'Retry-After': '60' } },
+        );
       if (Date.now() - registrationWindow.at >= 60_000)
         registrationWindow = { at: Date.now(), attempts: 0 };
       const count = await context.adapter.count({ model: 'user' });
@@ -290,27 +363,50 @@ export async function createCloudIdentity(options: {
           { message: 'Free registration capacity reached. Try again later.' },
           { status: 429, headers: { 'Retry-After': '60' } },
         );
+      const release = client ? reserveSignup(client) : undefined;
+      if (release === null)
+        return Response.json(
+          {
+            code: 'SIGNUP_DAILY_LIMIT',
+            message: 'This network created too many accounts today. Try again tomorrow.',
+          },
+          { status: 429, headers: { 'Retry-After': '86400' } },
+        );
       registrationWindow.attempts++;
       pendingRegistrations++;
+      let created = false;
       try {
-        return await auth.handler(
+        const response = await auth.handler(
           new Request(request.url, {
             method: request.method,
             headers: request.headers,
             body: JSON.stringify(input.data),
           }),
         );
+        created = response.ok;
+        return response;
       } finally {
         pendingRegistrations--;
+        if (!created) release?.();
       }
     },
     currentUser,
+    // Present only when a mail sender lets address owners verify themselves.
+    ...(options.sendMail ? { emailVerification: true } : {}),
+    /**
+     * Resolves an account ID, or an email address whose owner proved control of it.
+     * Anyone can register someone else's address, so an unverified one names nobody.
+     * The bootstrap owner's reserved address cannot be registered by anyone else.
+     */
     async findUser(account: string): Promise<CloudUser | null> {
-      const row = account.includes('@')
-        ? (await context.internalAdapter.findUserByEmail(account.toLowerCase()))?.user
-        : await context.internalAdapter.findUserById(
-            account === 'workspace-owner' ? owner.id : account,
-          );
+      let row;
+      if (account.includes('@')) {
+        row = (await context.internalAdapter.findUserByEmail(account.toLowerCase()))?.user;
+        if (row && row.id !== owner.id && row.emailVerified !== true) return null;
+      } else
+        row = await context.internalAdapter.findUserById(
+          account === 'workspace-owner' ? owner.id : account,
+        );
       return row
         ? {
             id: row.id === owner.id ? 'workspace-owner' : String(row.id),

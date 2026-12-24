@@ -261,7 +261,11 @@ export default function PortalAuth({
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (response.status === 429)
-          throw new Error(t('Bạn đã thử nhiều lần. Vui lòng đợi một phút.'));
+          throw new Error(
+            result.code === 'SIGNUP_DAILY_LIMIT'
+              ? t('Mạng này đã tạo quá nhiều tài khoản hôm nay. Hãy thử lại vào ngày mai.')
+              : t('Bạn đã thử nhiều lần. Vui lòng đợi một phút.'),
+          );
         if (response.status === 401) throw new Error(t('Email hoặc mật khẩu không đúng.'));
         if (signup && /already|exist/i.test(`${result.code || ''} ${result.message || ''}`))
           throw new Error(t('Email này đã có tài khoản. Chọn Đăng nhập để tiếp tục.'));

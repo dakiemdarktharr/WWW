@@ -352,7 +352,11 @@ test('real account login and PKCE tokens authenticate group API; cookies and rev
       deviceCode: grant.json().deviceCode,
     });
     assert.equal(token.statusCode, 200, token.body);
-    return { bearer: { authorization: `Bearer ${token.json().accessToken}` }, browser };
+    return {
+      id: token.json().owner.id as string,
+      bearer: { authorization: `Bearer ${token.json().accessToken}` },
+      browser,
+    };
   };
   const alice = await account('Alice'),
     bob = await account('Bob');
@@ -408,7 +412,7 @@ test('real account login and PKCE tokens authenticate group API; cookies and rev
     (
       await request(
         '/api/desktop/groups',
-        { action: 'invite', groupId: id, account: 'bob@example.test' },
+        { action: 'invite', groupId: id, account: bob.id },
         alice.bearer,
       )
     ).statusCode,

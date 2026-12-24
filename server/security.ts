@@ -3,6 +3,7 @@ import { chmod, mkdir, lstat, realpath } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { isIP } from 'node:net';
 
 const exec = promisify(execFile);
 export const privateKeyHeader = /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY-----/;
@@ -11,6 +12,26 @@ export function safeEqual(a: string, b: string) {
   const aa = Buffer.from(a),
     bb = Buffer.from(b);
   return aa.length === bb.length && timingSafeEqual(aa, bb);
+}
+/**
+ * The unit a per-client rate limit counts: one IPv4 address, or one IPv6 /64 because a
+ * single subscriber controls the whole range. Undefined for anything that is not an address.
+ */
+export function clientNetwork(address: unknown): string | undefined {
+  if (typeof address !== 'string' || !isIP(address)) return undefined;
+  if (isIP(address) === 4) return address;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1];
+  const [head, tail] = address.split('%')[0].toLowerCase().split('::');
+  const left = head ? head.split(':') : [],
+    right = tail ? tail.split(':') : [];
+  const omitted = 8 - left.length - right.length - (address.includes('.') ? 1 : 0);
+  const groups =
+    tail === undefined ? left : [...left, ...Array<string>(omitted).fill('0'), ...right];
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ''))
+    .join(':')}::/64`;
 }
 export function redact(input: unknown): string {
   return String(input ?? '')

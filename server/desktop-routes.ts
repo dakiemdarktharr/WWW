@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DesktopIdentity, type DesktopOwner } from './desktop-auth.ts';
+import { clientNetwork } from './security.ts';
 
 const proof = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const code = z.string().regex(/^[A-Fa-f0-9]{5}-[A-Fa-f0-9]{5}$/);
@@ -14,7 +15,13 @@ export function registerDesktopRoutes(
       .object({ challenge: proof, name: z.string().trim().min(1).max(100) })
       .strict()
       .parse(request.body);
-    return identity.authorize(input.challenge, input.name, request.ip);
+    // Behind the gateway every request has the gateway's address. These routes are only
+    // reachable with the gateway secret, and the gateway overwrites this header itself.
+    return identity.authorize(
+      input.challenge,
+      input.name,
+      clientNetwork(request.headers['x-relay-client-ip']) ?? request.ip,
+    );
   });
   app.post('/api/desktop/token', async (request, reply) => {
     const input = z
