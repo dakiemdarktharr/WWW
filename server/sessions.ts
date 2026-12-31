@@ -654,9 +654,12 @@ export class SessionManager {
       }
       if (lease) this.assertLease(session, lease.token);
       else {
-        if (['blocked', 'done'].includes(task.status))
-          task = this.host.store.updateTask(task.id, { status: 'ready', error: null });
-        lease = this.host.store.claim(task.id, session.memberId, id).lease;
+        // A refused claim must not leave a finished chat ready for automatic dispatch.
+        lease = this.host.store.transaction(() => {
+          if (['blocked', 'done'].includes(task.status))
+            task = this.host.store.updateTask(task.id, { status: 'ready', error: null });
+          return this.host.store.claim(task.id, session.memberId, id).lease;
+        });
       }
       let allocated: Awaited<ReturnType<SessionManager['acquireClient']>>;
       try {
