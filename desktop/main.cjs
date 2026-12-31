@@ -1310,12 +1310,12 @@ function registerIpc() {
       const script = path.join(directory, 'sign-in.ps1');
       await writeFile(
         script,
-        [
+        claudeClient.powershellScript([
           '$ErrorActionPreference = "Stop"',
           `& ${powershellQuote(agy)} acp --login`,
           'if ($LASTEXITCODE -ne 0) { Write-Host "Antigravity sign-in did not finish. Check the message above." }',
           'else { Write-Host "Return to Kivuno and choose Connect Antigravity to verify this account." }',
-        ].join('\n'),
+        ]),
         { mode: 0o600, flag: 'wx' },
       );
       try {
