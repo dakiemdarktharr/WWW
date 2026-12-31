@@ -1,7 +1,7 @@
 // Production portal and CSP against real public/owner auth and desktop authorization.
 // No Codex login, model usage, wallet funding or blockchain transaction.
 import assert from 'node:assert/strict';
-import { chromium, expect, type BrowserContext } from '@playwright/test';
+import { chromium, expect as strictExpect, type BrowserContext } from '@playwright/test';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -11,6 +11,9 @@ import { Workspace } from '../server/service.ts';
 import { buildApp } from '../server/app.ts';
 import { createCloudIdentity } from '../server/cloud-auth.ts';
 import { gatewayTarget } from '../api/gateway.ts';
+
+// CI renders the 3D pages in software, which can hold the page up for several seconds.
+const expect = strictExpect.configure({ timeout: 20_000 });
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'relay-portal-browser-'));
 const data = path.join(root, 'state');
