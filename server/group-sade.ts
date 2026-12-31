@@ -2620,9 +2620,11 @@ export class GroupSade {
         this.fallbackProjectPlan(run, job, this.store.get<SharedGroup>('sharedGroup', run.groupId));
         return true;
       }
+      // Kivuno plans the project itself, so this step never spends a teammate's turn.
+      const freePlan = run.project && run.cloudPlanner && job.phase === 'plan';
       const reason = !grant
         ? 'The assigned teammate’s project grant ended.'
-        : needsTurn && grant.used >= grant.turns
+        : needsTurn && !freePlan && grant.used >= grant.turns
           ? 'The assigned teammate has no granted turns left.'
           : holdsLease && (job.deadline || 0) <= now
             ? run.cloudPlanner && job.phase === 'plan'
