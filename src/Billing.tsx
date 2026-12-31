@@ -10,7 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Contract, Signature, keccak256, getAddress, hexlify, randomBytes } from 'ethers';
-import { api, ApiError, resetApiSession } from './api';
+import { api, ApiError, resetApiSession, isUnavailable } from './api';
 import { dateLocale, tr } from './billing-text';
 import { BillingWallet, balance, fuji, legacySigner, type WalletMode } from './BillingWallet';
 import { walletForAccount, ensureAccountWallet } from './embedded-wallet';
@@ -217,6 +217,9 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  // Set while the account or its plan could not be read. Nothing may be concluded from their absence.
+  const [unavailable, setUnavailable] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState('');
   const [now, setNow] = useState(Date.now());
   const [selectedBanner, setSelectedBanner] = useState<PlanTier | null>(() => {
@@ -280,25 +283,40 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   useEffect(() => {
     let mounted = true;
     const load = async () => {
+      setLoading(true);
+      setUnavailable('');
+      let known: AuthUser | null = null;
       try {
         const response = await fetch('/api/auth/get-session', { credentials: 'same-origin' });
-        const body = await readJson(response);
+        const body = await response.json().catch(() => undefined);
         if (response.status === 429)
           throw new Error(
             tr(
               'Có nhiều yêu cầu đăng nhập từ máy này. Chờ một phút rồi tải lại trang để tiếp tục với đơn hiện tại.',
             ),
           );
-        if (!response.ok) throw new Error(tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'));
-        const account = body.user as AuthUser | null | undefined;
+        // The service answers `null` for a signed-out visitor; anything unreadable is an outage.
+        if (!response.ok || body === undefined)
+          throw new Error(tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'));
+        const account = body?.user as AuthUser | null | undefined;
         if (!mounted) return;
         if (account && typeof account.id === 'string') {
+          known = account;
           await ensureAccountWallet(account.id, account.email);
           setUser(account);
           await refreshSummary();
         }
       } catch (cause) {
-        if (mounted) setError((cause as Error).message);
+        if (!mounted) return;
+        // Signed in, but the plan is unknown: show the account without claiming a plan for it.
+        if (known) setUser(known);
+        setUnavailable(
+          !isUnavailable(cause)
+            ? (cause as Error).message
+            : known
+              ? tr('Chưa tải được thông tin gói. Gói của bạn không thay đổi. Hãy thử lại.')
+              : tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'),
+        );
       } finally {
         if (mounted) setLoading(false);
       }
@@ -307,7 +325,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     return () => {
       mounted = false;
     };
-  }, [refreshSummary]);
+  }, [refreshSummary, attempt]);
 
   useEffect(() => {
     setWalletMode('');
@@ -356,6 +374,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
               : tr('Bạn đã thử nhiều lần. Hãy đợi một phút.'),
           );
         if (response.status === 401) throw new Error(tr('Email hoặc mật khẩu không đúng.'));
+        if (response.status >= 500)
+          throw new Error(tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'));
         throw new Error(
           responseMessage(body, tr('Chưa đăng nhập được. Kiểm tra thông tin và thử lại.')),
         );
@@ -363,13 +383,28 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
       if (!body.user || typeof (body.user as AuthUser).id !== 'string')
         throw new Error(tr('Chưa xác nhận được phiên đăng nhập. Hãy đăng nhập lại.'));
       resetApiSession();
-      await ensureAccountWallet((body.user as AuthUser).id, (body.user as AuthUser).email);
-      setUser(body.user as AuthUser);
+      const account = body.user as AuthUser;
       setShowSignIn(false);
       setPassword('');
-      await refreshSummary();
+      try {
+        await ensureAccountWallet(account.id, account.email);
+        setUser(account);
+        await refreshSummary();
+      } catch (cause) {
+        // The sign-in itself succeeded. Only the plan is missing.
+        setUser(account);
+        setUnavailable(
+          isUnavailable(cause)
+            ? tr('Chưa tải được thông tin gói. Gói của bạn không thay đổi. Hãy thử lại.')
+            : (cause as Error).message,
+        );
+      }
     } catch (cause) {
-      setError((cause as Error).message);
+      setError(
+        cause instanceof TypeError
+          ? tr('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.')
+          : (cause as Error).message,
+      );
     } finally {
       setBusy('');
     }
@@ -724,11 +759,19 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     [activePaidPlan, tier],
   );
 
+  const showPanel =
+    !unavailable &&
+    (showSignIn ||
+      selectedBanner ||
+      checkout ||
+      (user &&
+        (error || notice || billingProfiles?.profiles.some((profile) => !profile.selected))));
+
   return (
     <main className="kv-site billing-page">
       <SiteNav
         page="plans"
-        account={loading ? undefined : user}
+        account={loading || (unavailable && !user) ? undefined : user}
         onAccount={() => {
           if (user) panelTop.current?.scrollIntoView();
           else {
@@ -742,6 +785,20 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
           <h1 id="billing-title">{tr('Gói & thanh toán')}</h1>
         </div>
         {loading && <p role="status">{tr('Đang tải thông tin tài khoản…')}</p>}
+        {unavailable && (
+          <div className="billing-outage">
+            <p className="billing-alert" role="alert">
+              <CircleAlert size={16} /> {unavailable}
+            </p>
+            <button
+              className="billing-secondary"
+              type="button"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              {tr('Thử lại')}
+            </button>
+          </div>
+        )}
         {user && (
           <div className="billing-current billing-account-summary">
             <div>
@@ -776,17 +833,11 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
             actionLabel={actionFor}
             selected={selectedBanner}
             onSelect={choosePlan}
-            disabled={busy !== '' || pending || !!preparedIntent}
+            disabled={busy !== '' || pending || !!preparedIntent || !!unavailable}
           />
         )}
 
-        {(showSignIn ||
-          selectedBanner ||
-          checkout ||
-          (user &&
-            (error ||
-              notice ||
-              billingProfiles?.profiles.some((profile) => !profile.selected)))) && (
+        {showPanel && (
           <div className="billing-panel" ref={panel}>
             {loading ? (
               <div className="billing-loading" role="status">

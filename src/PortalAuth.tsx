@@ -11,7 +11,7 @@ import {
   Monitor,
   X,
 } from 'lucide-react';
-import { api, resetApiSession } from './api';
+import { api, isUnavailable, resetApiSession } from './api';
 import './portal-auth.css';
 import { PortalLanguage, usePortalLocale } from './PortalLocale';
 import PasswordRecovery from './PasswordRecovery';
@@ -63,6 +63,10 @@ export default function PortalAuth({
   const [flow, setFlow] = useState<'login' | 'signup'>(mode === 'signup' ? 'signup' : 'login');
   const desktopRequested = mode !== 'account' && !!activationCode;
   const [loading, setLoading] = useState(true);
+  // The session could not be read, so the visitor may well be signed in: offer Retry, not a password form.
+  const [unavailable, setUnavailable] = useState(false);
+  const [lookup, setLookup] = useState(0);
+  const offline = t('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [details, setDetails] = useState(false);
   const [legacy, setLegacy] = useState(false);
@@ -87,6 +91,35 @@ export default function PortalAuth({
   const spring = reducedMotion
     ? { duration: 0 }
     : { type: 'spring' as const, stiffness: 300, damping: 29 };
+
+  function checkSession(signal: AbortSignal) {
+    setLoading(true);
+    setUnavailable(false);
+    setError('');
+    fetch('/api/auth/get-session', { credentials: 'same-origin', signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Authentication unavailable');
+        const result = await response.json();
+        if (isUser(result?.user)) await ensureAccountWallet(result.user.id, result.user.email);
+        if (alive.current && !signal.aborted) {
+          setUser(isUser(result?.user) ? result.user : null);
+          if (isUser(result?.user)) {
+            onSignedIn?.(result.user);
+            if (!desktopRequested && mode !== 'account') closeRef.current();
+          }
+        }
+      })
+      .catch(() => {
+        if (alive.current && !signal.aborted) {
+          setUnavailable(true);
+          setError(offline);
+        }
+      })
+      .finally(() => {
+        if (alive.current && !signal.aborted) setLoading(false);
+      });
+  }
+  const explain = (cause: unknown) => (isUnavailable(cause) ? offline : (cause as Error).message);
 
   useEffect(() => {
     alive.current = true;
@@ -151,26 +184,7 @@ export default function PortalAuth({
     };
     document.addEventListener('keydown', keyboard);
     document.addEventListener('focusin', trap);
-    fetch('/api/auth/get-session', { credentials: 'same-origin', signal: abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Authentication unavailable');
-        const result = await response.json();
-        if (isUser(result?.user)) await ensureAccountWallet(result.user.id, result.user.email);
-        if (alive.current && !abort.signal.aborted) {
-          setUser(isUser(result?.user) ? result.user : null);
-          if (isUser(result?.user)) {
-            onSignedIn?.(result.user);
-            if (!desktopRequested && mode !== 'account') closeRef.current();
-          }
-        }
-      })
-      .catch(() => {
-        if (alive.current && !abort.signal.aborted)
-          setError(t('Dịch vụ đăng nhập chưa sẵn sàng. Hãy thử lại.'));
-      })
-      .finally(() => {
-        if (alive.current && !abort.signal.aborted) setLoading(false);
-      });
+    checkSession(abort.signal);
     return () => {
       alive.current = false;
       abort.abort();
@@ -207,7 +221,7 @@ export default function PortalAuth({
           if (alive.current && current) setDevice({ ...request, code });
         })
         .catch((cause) => {
-          if (alive.current && current) setError((cause as Error).message);
+          if (alive.current && current) setError(explain(cause));
         })
         .finally(() => {
           if (alive.current && current) setLookingUp(false);
@@ -217,7 +231,7 @@ export default function PortalAuth({
       current = false;
       clearTimeout(timer);
     };
-  }, [desktopRequested, user, code, approved]);
+  }, [desktopRequested, user, code, approved, lookup]);
 
   useEffect(() => {
     if (!device) return;
@@ -267,6 +281,7 @@ export default function PortalAuth({
               : t('Bạn đã thử nhiều lần. Vui lòng đợi một phút.'),
           );
         if (response.status === 401) throw new Error(t('Email hoặc mật khẩu không đúng.'));
+        if (response.status >= 500) throw new Error(offline);
         if (signup && /already|exist/i.test(`${result.code || ''} ${result.message || ''}`))
           throw new Error(t('Email này đã có tài khoản. Chọn Đăng nhập để tiếp tục.'));
         throw new Error(
@@ -278,7 +293,13 @@ export default function PortalAuth({
       if (!isUser(result.user))
         throw new Error(t('Chưa xác nhận được phiên đăng nhập. Hãy đăng nhập lại.'));
       resetApiSession();
-      await ensureAccountWallet(result.user.id, result.user.email);
+      try {
+        await ensureAccountWallet(result.user.id, result.user.email);
+      } catch (cause) {
+        // The account exists and is signed in. Retry must read it, not create it again.
+        if (alive.current && isUnavailable(cause)) setUnavailable(true);
+        throw cause;
+      }
       if (alive.current) {
         setPassword('');
         setUser(result.user);
@@ -287,7 +308,7 @@ export default function PortalAuth({
         if (!desktopRequested) closeRef.current();
       }
     } catch (cause) {
-      if (alive.current && !controller.current?.signal.aborted) setError((cause as Error).message);
+      if (alive.current && !controller.current?.signal.aborted) setError(explain(cause));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -303,7 +324,7 @@ export default function PortalAuth({
       if (!result.approved) throw new Error(t('Chưa xác nhận được thiết bị. Hãy thử lại.'));
       if (alive.current) setApproved(true);
     } catch (cause) {
-      if (alive.current) setError((cause as Error).message);
+      if (alive.current) setError(explain(cause));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -335,7 +356,7 @@ export default function PortalAuth({
         if (!desktopRequested) closeRef.current();
       }
     } catch (cause) {
-      if (alive.current && !controller.current?.signal.aborted) setError((cause as Error).message);
+      if (alive.current && !controller.current?.signal.aborted) setError(explain(cause));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -359,13 +380,15 @@ export default function PortalAuth({
           : t('Đăng nhập');
   const phase = loading
     ? 'loading'
-    : user
-      ? !desktopRequested
-        ? 'account'
-        : approved
-          ? 'approved'
-          : 'activation'
-      : 'credentials';
+    : unavailable
+      ? 'unavailable'
+      : user
+        ? !desktopRequested
+          ? 'account'
+          : approved
+            ? 'approved'
+            : 'activation'
+        : 'credentials';
 
   return createPortal(
     <MotionConfig reducedMotion="user">
@@ -434,6 +457,14 @@ export default function PortalAuth({
                     <Loader2 className="spin" size={22} />
                     {t('Đang kết nối')}
                   </div>
+                ) : unavailable ? (
+                  <button
+                    className="ka-primary"
+                    type="button"
+                    onClick={() => controller.current && checkSession(controller.current.signal)}
+                  >
+                    {t('Thử lại')}
+                  </button>
                 ) : user ? (
                   !desktopRequested ? (
                     <div className="ka-form">
@@ -512,6 +543,15 @@ export default function PortalAuth({
                         <p className="ka-note">
                           {t('Chỉ xác nhận khi mã khớp với app trên máy của bạn.')}
                         </p>
+                      )}
+                      {error && !device && !lookingUp && codePattern.test(code) && (
+                        <button
+                          className="ka-text"
+                          type="button"
+                          onClick={() => setLookup((value) => value + 1)}
+                        >
+                          {t('Thử lại')}
+                        </button>
                       )}
                       {expired && (
                         <p className="ka-error" role="alert">
@@ -643,7 +683,7 @@ export default function PortalAuth({
                 {t(error)}
               </p>
             )}
-            {!loading && !recovering && (
+            {!loading && !unavailable && !recovering && (
               <footer className="ka-footer">
                 {user ? (
                   <button

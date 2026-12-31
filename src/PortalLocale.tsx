@@ -191,6 +191,7 @@ const english: Record<string, string> = {
   'Xác nhận kết nối': 'Approve connection',
   Xong: 'Done',
   'Đang kết nối': 'Connecting',
+  'Thử lại': 'Try again',
   'Đã có tài khoản? Đăng nhập': 'Already have an account? Log in',
   'Đăng xuất': 'Sign out',
   'Tải Kivuno cho': 'Download Kivuno for',

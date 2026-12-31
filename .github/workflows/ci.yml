@@ -76,6 +76,8 @@ jobs:
         run: npm run test:cloud
       - if: runner.os == 'Linux'
         run: npm run test:portal
+      - if: runner.os == 'Linux'
+        run: npx tsx tests/outage.e2e.ts
       - if: runner.os == 'macOS'
         run: npx playwright install chromium
       - if: runner.os == 'macOS'
