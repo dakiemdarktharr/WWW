@@ -433,9 +433,13 @@ export async function buildApp(
       return reply
         .code(400)
         .send({ error: error.issues.map((x) => `${x.path.join('.')}: ${x.message}`).join('; ') });
-    const e = error as Error & { statusCode?: number };
-    const status = error instanceof DomainError ? error.status : e.statusCode || 500;
-    reply.code(status).send({ error: redact(e.message || 'The request could not be completed.') });
+    const e = error as Error & { statusCode?: number; code?: unknown; shortMessage?: unknown };
+    const offline = ['SERVER_ERROR', 'NETWORK_ERROR', 'TIMEOUT'].includes(String(e.code));
+    const status =
+      error instanceof DomainError ? error.status : e.statusCode || (offline ? 503 : 500);
+    // ethers puts the whole RPC address in `message`, with any API key in it.
+    const message = typeof e.shortMessage === 'string' ? e.shortMessage : e.message;
+    reply.code(status).send({ error: redact(message || 'The request could not be completed.') });
   });
   if (options.cloud) {
     const cloud = options.cloud;
