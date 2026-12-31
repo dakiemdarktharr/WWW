@@ -256,6 +256,7 @@ function Modal({
     if (!ref.current?.contains(document.activeElement))
       ref.current?.querySelector<HTMLElement>('input,select,textarea,button')?.focus();
     const keyboard = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') close();
       if (event.key === 'Tab') {
         const elements = [
@@ -427,6 +428,7 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
       setLoadError((err as Error).message);
     }
   }, [syncProfileEntitlements]);
+  const addingMember = useRef(false);
   const closeModal = useCallback(() => {
     setModal(null);
     setDiff(null);
@@ -516,6 +518,8 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
     const listener = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === 'k') {
         event.preventDefault();
+        // Search must not replace a dialog that may hold unsaved text or a pending sign-in.
+        if (document.querySelector('[aria-modal="true"],dialog[open]')) return;
         setModal({ type: 'search' });
         setQuickSearch('');
       }
@@ -620,6 +624,7 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
   const createTask = () => (project ? setModal({ type: 'task' }) : setModal({ type: 'project' }));
   const openDetail = (task: Task) => {
     setDiff(null);
+    setFeedback('');
     setModal({ type: 'detail', taskId: task.id });
   };
 
@@ -805,12 +810,11 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
   }
   async function dismissSignIn() {
     if (modal?.type !== 'login') return;
-    if (modal.result.loginId) {
-      const result = await perform('cancel-login', `/members/${modal.memberId}/login/cancel`, {
+    // perform() reports a failed cancellation; the dialog must still close.
+    if (modal.result.loginId)
+      await perform('cancel-login', `/members/${modal.memberId}/login/cancel`, {
         loginId: modal.result.loginId,
       });
-      if (!result) return;
-    }
     closeModal();
   }
   async function openSetup(member: Member) {
@@ -1198,7 +1202,16 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
                     makeDeck={
                       deckChatEnabled
                         ? (prompt) => {
-                            if (!deckChat.submit(prompt)) return false;
+                            if (!deckChat.submit(prompt)) {
+                              setToast({
+                                text:
+                                  prompt.length > 3000
+                                    ? 'Keep a PowerPoint request under 3,000 characters.'
+                                    : 'Sade is still receiving another PowerPoint request. Try again in a moment.',
+                                error: true,
+                              });
+                              return false;
+                            }
                             openChat({ kind: 'slides' });
                             return true;
                           }
@@ -1743,6 +1756,8 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
             className="form"
             onSubmit={async (e) => {
               e.preventDefault();
+              if (addingMember.current) return;
+              addingMember.current = true;
               const data = new FormData(e.currentTarget);
               const profileId = crypto.randomUUID();
               const name = String(data.get('name') || '').trim();
@@ -1800,6 +1815,8 @@ function WorkspaceApp({ cloud }: { cloud: boolean }) {
                     message += ` Profile reservation cleanup also failed: ${(releaseError as Error).message}`;
                   }
                 setToast({ text: message, error: true });
+              } finally {
+                addingMember.current = false;
               }
             }}
           >

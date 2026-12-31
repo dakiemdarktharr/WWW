@@ -102,6 +102,7 @@ export function FoundationDialog({
       20,
     );
     const key = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'Escape') onClose.current();
       if (event.key === 'Tab') {
         const controls = [
@@ -1228,6 +1229,7 @@ export function SessionConsole({
   const [confirmedStopped, setConfirmedStopped] = useState(false);
   const [settings, setSettings] = useState(false);
   const output = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
   const member = state.members.find((item) => item.id === session.memberId);
   const provider = session.provider || providerOf(member);
   const external = Boolean(session.external);
@@ -1276,7 +1278,7 @@ export function SessionConsole({
     };
   }, [session.id, session.status, running]);
   useEffect(() => {
-    output.current?.scrollTo({ top: output.current.scrollHeight });
+    if (nearBottom.current) output.current?.scrollTo({ top: output.current.scrollHeight });
   }, [events.length, events.at(-1)?.text]);
   return (
     <section className={`session-console panel ${running ? 'is-running' : ''}`}>
@@ -1342,6 +1344,9 @@ export function SessionConsole({
       <div
         className="session-output"
         ref={output}
+        onScroll={({ currentTarget: element }) => {
+          nearBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+        }}
         role="log"
         aria-label={`${session.title} output`}
         aria-live="off"
