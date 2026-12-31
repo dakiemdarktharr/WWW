@@ -128,7 +128,7 @@ function BankForm({ order, done }: { order: Order; done: (paidOrder: Order) => v
       </label>
       {error && (
         <p className="billing-alert" role="alert">
-          {error}
+          {tr(error)}
         </p>
       )}
       <button className="billing-primary" disabled={busy} type="submit">
@@ -227,7 +227,7 @@ export function BankCheckout({
     <section className="bank-checkout">
       {error && (
         <p className="billing-alert" role="alert">
-          {error}
+          {tr(error)}
         </p>
       )}
       {bankId && error && !order && (

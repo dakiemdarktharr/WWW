@@ -278,6 +278,82 @@ const english: Record<string, string> = {
   'Mã cam kết': 'Commitment',
   'Đối chiếu biên nhận của gói': 'Compare the',
   'trên Fuji': 'receipt on Fuji',
+  'Đăng nhập để tiếp tục.': 'Sign in to continue.',
+  'Thanh toán mô phỏng chưa được bật.': 'Demo checkout is not turned on.',
+  'Không tìm thấy biên nhận.': 'Receipt not found.',
+  'Ví tài khoản chưa sẵn sàng. Đăng nhập lại để tạo ví.':
+    'Your account wallet is not ready. Sign in again to create it.',
+  'Chưa cấu hình hợp đồng KivunoPlans trên Fuji.':
+    'The KivunoPlans contract on Fuji is not set up.',
+  'Bạn đã đạt giới hạn 10 đơn demo hôm nay. Thử lại ngày mai.':
+    'You reached today’s limit of 10 demo orders. Try again tomorrow.',
+  'Biên nhận Fuji không khớp. Chưa cấp quyền sử dụng.':
+    'The Fuji receipt does not match. Your plan has not changed.',
+  'USDC chưa xác nhận đúng chữ ký, ví nhận và số tiền 0. Chưa cấp gói.':
+    'USDC did not confirm the signature, recipient and zero amount. Your plan has not changed.',
+  'Ví dự án chưa sẵn sàng. Bạn không cần nạp tiền.':
+    'The project wallet is not ready. You do not need to add funds.',
+  'Đơn cũ cần tạo lại để ví của bạn ký. Quay lại danh sách gói.':
+    'This older order must be created again for your wallet to sign. Go back to plans.',
+  'Cần chữ ký từ ví riêng của tài khoản.': 'A signature from your account wallet is required.',
+  'Chữ ký không khớp ví tài khoản hoặc nội dung mua gói.':
+    'The signature does not match your account wallet or this purchase.',
+  'Dự án đang ghi biên nhận khác. Thử kiểm tra lại sau vài giây.':
+    'Another receipt is being recorded. Check again in a few seconds.',
+  'Hãy kiểm tra lại biên nhận.': 'Check the receipt again.',
+  'Mạng Fuji chưa sẵn sàng.': 'The Fuji network is not ready.',
+  'Biên nhận trước đang chờ Fuji xác nhận. Thử lại sau.':
+    'An earlier receipt is waiting for Fuji to confirm it. Try again later.',
+  'Đơn đã hết hạn. Quay lại chọn gói để tạo đơn mới.':
+    'The order has expired. Go back and choose a plan to create a new one.',
+  'Ví tài khoản đã thay đổi. Hãy tạo đơn mới.': 'Your account wallet changed. Create a new order.',
+  'Dự án đã dùng hết lượt ghi biên nhận demo hôm nay. Thử lại ngày mai.':
+    'All demo receipts for today are used. Try again tomorrow.',
+  'Cấu hình ví nhận đã thay đổi. Hãy tạo đơn mới.':
+    'The receiving wallet changed. Create a new order.',
+  'Hợp đồng hoặc ví trả gas chưa sẵn sàng. Bạn không cần nạp tiền.':
+    'The contract or the wallet that pays gas is not ready. You do not need to add funds.',
+  'Hợp đồng USDC không khớp miền chữ ký.': 'The USDC contract does not match the signature.',
+  'Ví dự án chưa đủ gas hoặc mạng đang bận. Bạn không cần nạp tiền.':
+    'The project wallet is low on gas or the network is busy. You do not need to add funds.',
+  'Đơn đã thay đổi. Hãy kiểm tra lại.': 'The order changed. Check it again.',
+  'Fuji tạm thời chưa phản hồi. Kiểm tra lại đơn để tiếp tục; bạn không cần nạp tiền.':
+    'Fuji is not responding right now. Check the order again to continue. You do not need to add funds.',
+  'Chờ biên nhận Fuji hiện tại hoàn tất trước khi đổi ví.':
+    'Wait for the current Fuji receipt to finish before changing wallets.',
+  'Tài khoản này đã dùng thử 30 ngày.': 'This account has already used its 30-day trial.',
+  'Tài khoản đang có gói trả phí còn hiệu lực.': 'This account already has an active paid plan.',
+  'Chế độ demo chỉ ghi biên nhận 0 USDC. Tải lại trang.':
+    'Demo mode only records 0 USDC receipts. Reload the page.',
+  'Luồng thu test USDC đã tắt. Tải lại trang để dùng biên nhận 0 USDC.':
+    'Test USDC payments are off. Reload the page to use 0 USDC receipts.',
+  'Phiên tài khoản đã thay đổi. Đăng nhập lại.': 'Your account session changed. Sign in again.',
+  'Chưa tạo được ví tài khoản. Hãy thử đăng nhập lại.':
+    'Could not create your account wallet. Sign in again.',
+  'Liên kết ví đã thay đổi. Đăng nhập lại để kiểm tra.':
+    'The linked wallet changed. Sign in again to check it.',
+  'Không mở được bộ nhớ ví của trình duyệt.': 'Could not open the browser’s wallet storage.',
+  'Không lưu hoặc đọc được ví trên thiết bị này.':
+    'Could not save or read the wallet on this device.',
+  'Phiên Kivuno đã thay đổi. Hãy đăng nhập lại.': 'Your Kivuno session changed. Sign in again.',
+  'Bản sao ví không hợp lệ hoặc thuộc tài khoản Kivuno khác.':
+    'This wallet backup is not valid or belongs to another Kivuno account.',
+  'Địa chỉ trong bản sao không khớp với ví đang liên kết.':
+    'The address in the backup does not match the linked wallet.',
+  'Không giải mã được ví này với tài khoản Kivuno hiện tại.':
+    'This wallet cannot be unlocked with the current Kivuno account.',
+  'Địa chỉ ví không khớp với bản sao.': 'The wallet address does not match the backup.',
+  'Hãy chọn tệp sao lưu JSON do Kivuno tạo.': 'Choose a JSON backup file made by Kivuno.',
+  'Không đọc được tệp sao lưu JSON.': 'Could not read the JSON backup file.',
+  'Tỷ lệ minh họa VND/USDC không hợp lệ.': 'The sample VND/USDC rate is not valid.',
+  'Không tìm thấy đơn chuyển khoản.': 'Transfer order not found.',
+  'Giao dịch mô phỏng không khớp với đơn.': 'The sample transfer does not match the order.',
+  'Demo ngân hàng cục bộ chưa bật.': 'The local bank demo is not turned on.',
+  'Đăng nhập Kivuno để xem đơn của bạn.': 'Sign in to Kivuno to see your order.',
+  'Kiểm tra lại tài khoản mô phỏng, số tiền và nội dung chuyển khoản.':
+    'Check the sample account, amount and transfer note.',
+  'Đơn chuyển khoản đã hết hiệu lực.': 'The transfer order has expired.',
+  'Gia hạn thêm 30 ngày': 'Renew for 30 more days',
 };
 
 /** `{0}` and `{1}` in the text are replaced by the values, in order. */

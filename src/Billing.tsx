@@ -256,6 +256,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
   const tier = currentTier(summary);
   const boundWallet = walletAddress(summary);
   const config = (summary?.config || summary || undefined) as WalletConfig | undefined;
+  const paymentMode = config && (config.mode ?? 'usdc');
   const paymentReady = activeConfig(summary);
   const paidUntil = endDate(summary);
   const expires = paidUntil ? Date.parse(paidUntil) : NaN;
@@ -333,7 +334,8 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     setPending(false);
     setIntentId('');
     setTxHash('');
-    if (bank || !user?.id) return;
+    // A payment left over from the old checkout cannot be verified here and would hide the plans.
+    if (bank || !user?.id || !paymentMode || paymentMode === 'sponsored-demo') return;
     try {
       const saved = JSON.parse(localStorage.getItem(pendingKey(user.id)) || 'null');
       const validHash = /^0x[0-9a-f]{64}$/i;
@@ -346,7 +348,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
     } catch {
       /* The browser may have disabled local storage. */
     }
-  }, [user?.id, bank]);
+  }, [user?.id, bank, paymentMode]);
 
   const beginAuth = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -788,7 +790,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         {unavailable && (
           <div className="billing-outage">
             <p className="billing-alert" role="alert">
-              <CircleAlert size={16} /> {unavailable}
+              <CircleAlert size={16} /> {tr(unavailable)}
             </p>
             <button
               className="billing-secondary"
@@ -916,7 +918,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                 )}
                 {error && (
                   <p className="billing-alert" role="alert">
-                    <CircleAlert size={16} /> {error}
+                    <CircleAlert size={16} /> {tr(error)}
                   </p>
                 )}
                 <button className="billing-primary" type="submit" disabled={busy !== ''}>
@@ -1005,7 +1007,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                     )}
                     {error && (
                       <p className="billing-alert" role="alert">
-                        <CircleAlert size={16} /> {error}
+                        <CircleAlert size={16} /> {tr(error)}
                       </p>
                     )}
                     {notice && (
@@ -1122,7 +1124,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                     )}
                     {bank && error && (
                       <p className="billing-alert" role="alert">
-                        {error}
+                        {tr(error)}
                       </p>
                     )}
                     {!bank && (
@@ -1236,7 +1238,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
                         )}
                         {error && (
                           <p className="billing-alert" role="alert">
-                            <CircleAlert size={16} /> {error}
+                            <CircleAlert size={16} /> {tr(error)}
                           </p>
                         )}
                         {notice && (
@@ -1317,7 +1319,7 @@ function BillingContent({ rail }: { rail: 'bank' | 'fuji' }) {
         )}
         {!showSignIn && !checkout && !selectedBanner && !user && error && (
           <p className="billing-alert" role="alert">
-            {error}
+            {tr(error)}
           </p>
         )}
       </section>

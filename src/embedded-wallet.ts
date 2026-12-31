@@ -1,3 +1,4 @@
+import { tr } from './billing-text';
 import { Wallet, getAddress, getBytes, hexlify } from 'ethers';
 import { api } from './api';
 
@@ -31,12 +32,12 @@ export function ensureAccountWallet(accountId: string, accountEmail: string): Pr
         accountEmail !== 'owner@relay.invalid' ||
         accountEmail !== summary.account.email
       )
-        throw new Error('Phiên tài khoản đã thay đổi. Đăng nhập lại.');
+        throw new Error(tr('Phiên tài khoản đã thay đổi. Đăng nhập lại.'));
     }
     const canonicalId = summary.account.id;
     if (summary.wallet) return summary.wallet;
     const wallet = await walletForAccount(canonicalId, null, true);
-    if (!wallet) throw new Error('Chưa tạo được ví tài khoản. Hãy thử đăng nhập lại.');
+    if (!wallet) throw new Error(tr('Chưa tạo được ví tài khoản. Hãy thử đăng nhập lại.'));
     const proof = await api<{
       challengeId: string;
       message: string;
@@ -53,7 +54,7 @@ export function ensureAccountWallet(accountId: string, accountEmail: string): Pr
         '/billing/summary',
       );
       if (latest.account.id === canonicalId && latest.wallet) return latest.wallet;
-      throw new Error('Liên kết ví đã thay đổi. Đăng nhập lại để kiểm tra.');
+      throw new Error(tr('Liên kết ví đã thay đổi. Đăng nhập lại để kiểm tra.'));
     }
     try {
       await api('/billing/wallet/bind', {
@@ -82,7 +83,7 @@ function openDatabase(): Promise<IDBDatabase> {
       });
       store.createIndex('account', 'accountId');
     };
-    request.onerror = () => reject(new Error('Không mở được bộ nhớ ví của trình duyệt.'));
+    request.onerror = () => reject(new Error(tr('Không mở được bộ nhớ ví của trình duyệt.')));
     request.onsuccess = () => resolve(request.result);
   });
 }
@@ -112,7 +113,7 @@ async function deviceRecord(
         }
       };
       tx.oncomplete = () => resolve(record);
-      tx.onabort = () => reject(new Error('Không lưu hoặc đọc được ví trên thiết bị này.'));
+      tx.onabort = () => reject(new Error(tr('Không lưu hoặc đọc được ví trên thiết bị này.')));
     });
   } finally {
     db.close();
@@ -124,7 +125,7 @@ async function unlockKey(accountId: string): Promise<CryptoKey> {
     accountId,
   });
   if (grant.accountId !== accountId || !/^0x[\da-f]{64}$/i.test(grant.wrappingKey))
-    throw new Error('Phiên Kivuno đã thay đổi. Hãy đăng nhập lại.');
+    throw new Error(tr('Phiên Kivuno đã thay đổi. Hãy đăng nhập lại.'));
   const raw = new Uint8Array(getBytes(grant.wrappingKey));
   try {
     return await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -154,10 +155,10 @@ function validated(value: unknown, accountId: string, expected: string | null): 
     typeof record.ciphertext !== 'string' ||
     !/^0x[\da-f]{96}$/i.test(record.ciphertext)
   )
-    throw new Error('Bản sao ví không hợp lệ hoặc thuộc tài khoản Kivuno khác.');
+    throw new Error(tr('Bản sao ví không hợp lệ hoặc thuộc tài khoản Kivuno khác.'));
   const address = getAddress(record.address);
   if (expected && address !== expected)
-    throw new Error('Địa chỉ trong bản sao không khớp với ví đang liên kết.');
+    throw new Error(tr('Địa chỉ trong bản sao không khớp với ví đang liên kết.'));
   return { format, accountId, address, iv: record.iv, ciphertext: record.ciphertext };
 }
 
@@ -189,12 +190,13 @@ async function unseal(key: CryptoKey, record: SealedWallet): Promise<Wallet> {
   const plaintext = await crypto.subtle
     .decrypt(cipherParams(record.accountId, record.address, iv), key, data)
     .catch(() => {
-      throw new Error('Không giải mã được ví này với tài khoản Kivuno hiện tại.');
+      throw new Error(tr('Không giải mã được ví này với tài khoản Kivuno hiện tại.'));
     });
   const raw = new Uint8Array(plaintext);
   try {
     const wallet = new Wallet(hexlify(raw));
-    if (wallet.address !== record.address) throw new Error('Địa chỉ ví không khớp với bản sao.');
+    if (wallet.address !== record.address)
+      throw new Error(tr('Địa chỉ ví không khớp với bản sao.'));
     return wallet;
   } finally {
     raw.fill(0);
@@ -231,13 +233,14 @@ export async function backupWallet(accountId: string, bound: string): Promise<vo
 }
 
 export async function restoreWallet(accountId: string, bound: string, file: File): Promise<void> {
-  if (!file.size || file.size > 4096) throw new Error('Hãy chọn tệp sao lưu JSON do Kivuno tạo.');
+  if (!file.size || file.size > 4096)
+    throw new Error(tr('Hãy chọn tệp sao lưu JSON do Kivuno tạo.'));
   const address = getAddress(bound);
   let parsed: unknown;
   try {
     parsed = JSON.parse(await file.text());
   } catch {
-    throw new Error('Không đọc được tệp sao lưu JSON.');
+    throw new Error(tr('Không đọc được tệp sao lưu JSON.'));
   }
   const record = validated(parsed, accountId, address);
   await unseal(await unlockKey(accountId), record);

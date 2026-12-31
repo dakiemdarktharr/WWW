@@ -343,7 +343,7 @@ export function registerBillingRoutes(
       // The claim and entitlement are one record under the account primary key.
       // A simultaneous request or a change of plan can never extend the trial.
       if (store.lookup<Trial>('billingTrial', user.id))
-        throw new DomainError('Tài khoản này đã sử dụng 30 days trial.', 409);
+        throw new DomainError('Tài khoản này đã dùng thử 30 ngày.', 409);
       const paid = latestEntitlement(store, user.id);
       const now = Date.now();
       if (paid && paid.paidUntil > now)
