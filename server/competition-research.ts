@@ -59,24 +59,49 @@ const entities = (value: string) =>
     .replace(/&nbsp;/gi, ' ');
 const relevant =
   /rules?|terms|eligib|faq|judg|criteria|prize|winner|previous|past|archive|20\d\d|submission|deadline|track|resource|schedule|challenge|project|quy-dinh|the-le|bai-thi/i;
+const hiddenElements = new Set(['script', 'style', 'form', 'iframe', 'noscript']);
+/** Reads the page in one pass. Its HTML is untrusted, so no step may look back over it. */
 export function extractResearchPage(html: string, base: string, includeAllLinks = false) {
-  const clean = html.replace(/<(script|style|form|iframe|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ');
-  const links = [...clean.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)]
-    .filter((match) => includeAllLinks || relevant.test(match[1] + ' ' + match[2]))
-    .flatMap((match) => {
-      try {
-        return [publicResearchUrl(new URL(entities(match[1]), base).href)];
-      } catch {
-        return [];
-      }
-    });
+  const links = new Set<string>();
+  const unclosed = new Set<string>();
+  let link: { href: string; start: number } | null = null;
+  let text = '';
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<', at);
+    const close = open < 0 ? -1 : html.indexOf('>', open);
+    if (close < 0) {
+      text += html.slice(at);
+      break;
+    }
+    text += html.slice(at, open) + ' ';
+    at = close + 1;
+    const tag = html.slice(open + 1, close);
+    const name = /^\/?[a-z][a-z0-9]*\b/i.exec(tag)?.[0].toLowerCase() || '';
+    if (hiddenElements.has(name) && !unclosed.has(name)) {
+      const end = new RegExp(`</${name}>`, 'gi');
+      end.lastIndex = at;
+      if (end.exec(html)) at = end.lastIndex;
+      else unclosed.add(name);
+    } else if (name === 'a' && !link) {
+      const href = /(?<![\w-])href\s*=\s*["']([^"']+)["']/i.exec(tag)?.[1];
+      if (href) link = { href, start: at };
+    } else if (name === '/a' && link) {
+      if (
+        links.size < 40 &&
+        (includeAllLinks || relevant.test(link.href + ' ' + html.slice(link.start, open)))
+      )
+        try {
+          links.add(publicResearchUrl(new URL(entities(link.href), base).href));
+        } catch {
+          /* Not a public address. */
+        }
+      link = null;
+    }
+  }
   return {
-    text: redact(
-      entities(clean.replace(/<[^>]*>/g, ' '))
-        .replace(/\s+/g, ' ')
-        .trim(),
-    ).slice(0, 50000),
-    links: [...new Set(links)].slice(0, 40),
+    text: redact(entities(text).replace(/\s+/g, ' ').trim()).slice(0, 50000),
+    links: [...links],
   };
 }
 export function competitionLink(content: string, current?: string) {

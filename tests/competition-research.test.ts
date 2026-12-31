@@ -43,6 +43,29 @@ test('competition detection is scoped, while source URLs reject credential, priv
   assert.deepEqual(page.links, ['https://contest.example.org/2025/winners']);
 });
 
+test('a hostile page cannot hold up the server while its text is read', () => {
+  for (const [name, html] of Object.entries({
+    'unclosed tags': '<'.repeat(200_000),
+    'unclosed forms': '<form>'.repeat(40_000),
+    'unclosed links': '<a href="/rules">'.repeat(15_000),
+    'half links': '<a href='.repeat(30_000),
+    'token starts': '-eyJ'.repeat(60_000),
+  })) {
+    const started = performance.now();
+    extractResearchPage(html, 'https://contest.example.org/');
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 2_000, `${name}: ${Math.round(elapsed)} ms`);
+  }
+  const page = extractResearchPage(
+    `<STYLE>p{}</STYLE><p class="a">Rules &amp; prizes</p><form><input></form>
+     <a class="x" data-href="/no" HREF='/terms'><b>Terms</b></a><a href="/about">About</a>
+     <a href="https://127.0.0.1/rules">Rules</a><noscript>`,
+    'https://contest.example.org/',
+  );
+  assert.equal(page.text, 'Rules & prizes Terms About Rules');
+  assert.deepEqual(page.links, ['https://contest.example.org/terms']);
+});
+
 test('ten dossiers use at most two reads, deduplicate crawls, retain gaps and verify evidence against actual source bytes', async (t) => {
   const store = new Store(':memory:'),
     research = new CompetitionResearcher(store);
