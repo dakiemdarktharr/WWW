@@ -790,11 +790,17 @@ export async function buildApp(
             email: z.email().max(200),
           })
           .strict()
+          .nullable()
           .optional(),
       })
       .strict()
       .parse(request.body);
-    return workspace.store.updateMember(memberId, patch);
+    // The stored profile has no owner at all when the person clears it.
+    const { owner, ...rest } = patch;
+    return workspace.store.updateMember(memberId, {
+      ...rest,
+      ...('owner' in patch ? { owner: owner ?? undefined } : {}),
+    });
   });
   app.delete('/api/members/:id', async (request) => workspace.removeMember(params(request)));
   app.post('/api/members/:id/managed-runtime', async (request) => {

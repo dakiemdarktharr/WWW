@@ -341,6 +341,10 @@ test('the planner can still ask a question after the requester’s last turn', (
     const answered = { action: 'sade-answer', runId: id, jobId: question.id, answer: 'Email.' };
     f.command(0, answered, 'extended');
     assert.notEqual(f.view(id).state, 'blocked');
+  } finally {
+    f.close();
+  }
+});
 
 test('hiding a secret never makes a request longer than the desktop accepts', () => {
   const f = fixture();

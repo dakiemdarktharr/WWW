@@ -593,6 +593,7 @@ test('an unusual spelling of an API address never skips the session and desktop 
     200,
     'Only the desktop host can change plan locks.',
   );
+});
 
 test('an edit changes only the fields it sends', async (t) => {
   const f = await fixture();

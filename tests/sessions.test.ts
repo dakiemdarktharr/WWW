@@ -537,6 +537,7 @@ test('locking a profile stops its conversations as well as its workflow turn', a
   await f.workspace.applyProfileLocks([f.member.id]);
   assert.deepEqual(stopped, ['workflow-turn']);
   assert.equal(f.workspace.sessions.get(session.id).status, 'stopped');
+});
 
 test('a new session event reads only its own session and keeps the newest 500', async (t) => {
   const f = await fixture(t);

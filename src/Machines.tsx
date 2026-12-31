@@ -27,6 +27,8 @@ export default function Machines({
   const [machines, setMachines] = useState<Machine[]>([]),
     [expanded, setExpanded] = useState(false),
     [error, setError] = useState(''),
+    [listError, setListError] = useState(''),
+    [statusError, setStatusError] = useState(''),
     [pairing, setPairing] = useState(false),
     [machineKind, setMachineKind] = useState('computer'),
     [joining, setJoining] = useState(false),
@@ -34,8 +36,11 @@ export default function Machines({
   useEffect(() => {
     const refresh = () =>
       api<Machine[]>('/runners')
-        .then(setMachines)
-        .catch((error) => setError(error.message));
+        .then((next) => {
+          setMachines(next);
+          setListError('');
+        })
+        .catch((error) => setListError(error.message));
     void refresh();
     const timer = setInterval(refresh, 12000);
     return () => clearInterval(timer);
@@ -47,10 +52,12 @@ export default function Machines({
       window
         .relayDesktop!.getStatus()
         .then((status) => {
-          if (current) setJoined(status.machines || []);
+          if (!current) return;
+          setJoined(status.machines || []);
+          setStatusError('');
         })
         .catch((cause) => {
-          if (current) setError(cause.message);
+          if (current) setStatusError(cause.message);
         });
     void refresh();
     const timer = setInterval(refresh, 3000);
@@ -308,7 +315,9 @@ export default function Machines({
           </details>
         </form>
       )}
-      {error && <span role="alert">{error}</span>}
+      {(error || listError || statusError) && (
+        <span role="alert">{error || listError || statusError}</span>
+      )}
     </section>
   );
 }

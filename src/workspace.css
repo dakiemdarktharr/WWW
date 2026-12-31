@@ -1237,6 +1237,9 @@
   background: var(--bg);
   color-scheme: light;
 }
+:root[data-workspace-theme='light'] .error-text {
+  color: #9e4038;
+}
 :root[data-workspace-theme='dark'] {
   color-scheme: dark;
 }

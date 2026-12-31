@@ -503,6 +503,7 @@ test('a file write keeps its workspace busy until it finishes', async (t) => {
   await write;
   assert.ok(entered);
   await executor.stop();
+});
 
 test('a machine configuration that was never used gives its place to a new one', async (t) => {
   const { host } = await fixture(t);

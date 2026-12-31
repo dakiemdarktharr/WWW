@@ -270,6 +270,7 @@ export function ExternalConnection({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [pollError, setPollError] = useState('');
   const [reuseId, setReuseId] = useState('');
   const reusable =
     account?.reusable?.find((entry) => entry.connectionId === reuseId) || account?.reusable?.[0];
@@ -281,7 +282,7 @@ export function ExternalConnection({
     if (!capability?.available) {
       setCreated(null);
       setConnections([]);
-      setError(
+      setPollError(
         capability?.reason ||
           'Open a local Kivuno desktop workspace to connect an external client.',
       );
@@ -292,16 +293,17 @@ export function ExternalConnection({
         (connection) => connection.memberId === member.id,
       ),
     );
+    setPollError('');
   };
   useEffect(() => {
-    void refresh().catch((cause) => setError(cause.message));
+    void refresh().catch((cause) => setPollError(cause.message));
     const timer = setInterval(
       () => {
-        if (!document.hidden) void refresh().catch((cause) => setError(cause.message));
+        if (!document.hidden) void refresh().catch((cause) => setPollError(cause.message));
       },
       created ? 1500 : 10000,
     );
-    const focus = () => void refresh().catch((cause) => setError(cause.message));
+    const focus = () => void refresh().catch((cause) => setPollError(cause.message));
     window.addEventListener('focus', focus);
     return () => {
       clearInterval(timer);
@@ -795,7 +797,7 @@ export function ExternalConnection({
             </details>
           )
         : projectControls}
-      {error && (
+      {(error || pollError) && (
         <p className="error-text" role="alert">
           {error}
         </p>

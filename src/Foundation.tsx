@@ -270,7 +270,7 @@ export function QuotaCard({
             Minimum remaining %
             <input name="floor" type="number" required min={0} max={49} defaultValue={20} />
           </label>
-          {quota?.windows.length && (
+          {quota && quota.windows.length > 0 && (
             <p role="status">
               {Math.min(...quota.windows.map((window) => window.remainingPercent))}% remaining · the
               stop limit must be lower.
@@ -534,10 +534,10 @@ export function AccountSettings({
                   name: String(data.get('ownerName') || '').trim(),
                   email: String(data.get('email') || '').trim(),
                 }
-              : undefined;
+              : null;
             const result = await request(
               `/members/${member.id}`,
-              { maxSessions: Number(data.get('maxSessions')), ...(owner ? { owner } : {}) },
+              { maxSessions: Number(data.get('maxSessions')), owner },
               'PATCH',
             );
             if (result) setOpen(false);

@@ -519,6 +519,9 @@ export default function SharedGroups({
       } catch (cause) {
         if (isCurrent()) {
           setRoom(undefined);
+          // The dialogs belong to the room; left open, they could not be opened again.
+          setEditing(false);
+          setSharing(false);
           setMessages([]);
           setGrants([]);
           setSadeRuns([]);
