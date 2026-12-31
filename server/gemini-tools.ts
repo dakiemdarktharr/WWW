@@ -24,6 +24,8 @@ export class GeminiTools {
       }
       let raw = '',
         rpc: any;
+      // One Vietnamese letter can arrive split over two chunks.
+      request.setEncoding('utf8');
       try {
         for await (const chunk of request) {
           raw += chunk;

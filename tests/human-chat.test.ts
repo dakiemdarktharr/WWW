@@ -263,3 +263,27 @@ test('9% remaining with a 20% floor stays paused without repeatedly resolving an
   assert.equal(store.all<QuotaGrant>('quotaGrant').filter((item) => !item.revokedAt).length, 1);
   assert.throws(() => host.quota.assertCanRun(member.id, project.id));
 });
+
+test('a message with a fourth competition link is still posted', async (t) => {
+  const store = new Store(':memory:');
+  const host = new Workspace(store, process.cwd(), process.cwd());
+  t.after(async () => {
+    await host.close();
+    store.close();
+  });
+  const project = store.put('project', {
+    id: randomUUID(),
+    name: 'Contest',
+    path: process.cwd(),
+    goal: 'Fixtures only',
+    createdAt: new Date().toISOString(),
+  } satisfies Project);
+  for (const name of ['one', 'two', 'three'])
+    host.research.ensure(project.id, `https://${name}.devpost.com/`);
+  const content = 'Please compare https://four.devpost.com/ with our plan';
+  const message = postHumanChat(host, { projectId: project.id, content }, []);
+  const posts = store.all<RoomMessage>('message');
+  assert.ok(posts.some((post) => post.id === message.id && post.content === content));
+  assert.ok(posts.some((post) => post.kind === 'system' && /three research/.test(post.content)));
+  assert.equal(host.research.snapshot().length, 3);
+});

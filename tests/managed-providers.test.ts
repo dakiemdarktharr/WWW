@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import path from 'node:path';
 import os from 'node:os';
 import { ClaudeClient } from '../server/claude.ts';
+import { GeminiTools } from '../server/gemini-tools.ts';
 import { AntigravityClient } from '../server/antigravity.ts';
 import { readAccount, readModels, startTask, relayDynamicTools } from '../server/codex.ts';
 import { chooseModel } from '../server/autonomy.ts';
@@ -335,3 +337,40 @@ test(
     assert.equal(reviews, 2);
   },
 );
+
+test('text split inside a Vietnamese letter reaches a tool unchanged', async (t) => {
+  let received: unknown;
+  const tools = new GeminiTools(
+    () => [{ type: 'function', name: 'write', description: '', inputSchema: {} }],
+    async (_name, args) => {
+      received = args;
+      return {};
+    },
+  );
+  const { url, headers } = await tools.start();
+  t.after(() => tools.close());
+  const body = Buffer.from(
+    JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'write', arguments: { content: 'Tiếng Việt' } },
+    }),
+  );
+  const cut = body.indexOf(Buffer.from('ế')) + 1;
+  await new Promise<void>((resolve, reject) => {
+    const request = httpRequest(
+      url,
+      {
+        method: 'POST',
+        headers: { [headers[0].name]: headers[0].value, 'content-length': body.length },
+      },
+      (response) => response.resume().on('end', resolve),
+    );
+    request.on('error', reject);
+    request.setNoDelay(true);
+    request.write(body.subarray(0, cut));
+    setTimeout(() => request.end(body.subarray(cut)), 100);
+  });
+  assert.deepEqual(received, { content: 'Tiếng Việt' });
+});

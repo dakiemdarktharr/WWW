@@ -80,14 +80,21 @@ export function postHumanChat(
         const project = host.store.get<any>('project', input.projectId);
         const url = competitionLink(input.content, project.competition?.url);
         if (url) {
-          const dossier = host.research.ensure(input.projectId, url);
-          if (dossier.status === 'queued')
+          let notice: string | undefined;
+          try {
+            if (host.research.ensure(input.projectId, url).status === 'queued')
+              notice =
+                'Researching competition sources. Rules, judging, submission requirements and prior entries will be shared in Research.';
+          } catch (error) {
+            // The link could not be researched, but the message itself is still wanted.
+            notice = redact(error instanceof Error ? error.message : error);
+          }
+          if (notice)
             host.mesh.post({
               projectId: input.projectId,
               authorId: null,
               kind: 'system',
-              content:
-                'Researching competition sources. Rules, judging, submission requirements and prior entries will be shared in Research.',
+              content: notice,
             });
         }
       }
