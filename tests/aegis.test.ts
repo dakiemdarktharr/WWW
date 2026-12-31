@@ -234,6 +234,18 @@ test('real source review approval rejects changed preview and binds merge to rev
   await assert.rejects(f.aegis.assertCanRun(f.project.id), /no active run grant/);
 });
 
+test('a new approval after a renewed machine grant is used instead of the voided one', async (t) => {
+  const f = await projectFixture(t);
+  const { payloadDigest } = await f.aegis.mergePreview(f.task.id);
+  await f.aegis.approveMerge(f.task.id, payloadDigest);
+  await f.aegis.setGrant(f.project.id, 'local', 3, Math.floor(Date.now() / 1000) + 86400);
+  await assert.rejects(f.aegis.consumeMerge(f.task.id));
+  await f.aegis.approveMerge(f.task.id, payloadDigest);
+  await (
+    await f.aegis.consumeMerge(f.task.id)
+  )();
+});
+
 test('handoff receipts verify real typed signatures and on-chain anchors; tampering and wrong registry fail', async (t) => {
   const f = await projectFixture(t);
   const receiver = f.store.addMember({ name: 'Vega', role: 'engineer' });
