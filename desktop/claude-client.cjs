@@ -185,6 +185,12 @@ async function openDesktop(shell, platform = process.platform, env = process.env
   );
 }
 
+// Windows PowerShell reads a script without a byte order mark in the old system encoding,
+// which garbles paths such as C:\Users\Khôi.
+function powershellScript(lines) {
+  return `\uFEFF${lines.join('\n')}\n`;
+}
+
 async function openCode(context, signIn = false, model) {
   if (model === undefined) await prepareProvider('claude', context);
   const command = await findExecutable('claude', context.environment);
@@ -202,7 +208,11 @@ async function openCode(context, signIn = false, model) {
     );
     await writeFile(
       script,
-      `Set-Location -LiteralPath ${quote(directory)}\n${modelLaunchId ? 'Remove-Item -LiteralPath $PSCommandPath\n' : ''}& ${quote(command)} ${args.map(quote).join(' ')}\n`,
+      powershellScript([
+        `Set-Location -LiteralPath ${quote(directory)}`,
+        ...(modelLaunchId ? ['Remove-Item -LiteralPath $PSCommandPath'] : []),
+        `& ${quote(command)} ${args.map(quote).join(' ')}`,
+      ]),
       { mode: 0o600 },
     );
     await execute(
@@ -252,4 +262,12 @@ async function openCodeModel(context, model) {
   return openCode(context, false, model);
 }
 
-module.exports = { publicStatus, codeStatus, codeModels, openDesktop, openCode, openCodeModel };
+module.exports = {
+  publicStatus,
+  codeStatus,
+  codeModels,
+  openDesktop,
+  openCode,
+  openCodeModel,
+  powershellScript,
+};
