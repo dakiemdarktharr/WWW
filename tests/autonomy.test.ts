@@ -191,3 +191,24 @@ test('skills imported from the machine remain eligible for sharing with another 
   await installSkills(target, await exportSkills(source), true);
   assert.equal((await exportSkills(target))[0].name, 'example');
 });
+test('a shared skill is not skipped because another one starts with its name', async (t) => {
+  const { root } = await fixture(t);
+  const source = path.join(root, 'personal'),
+    target = path.join(root, 'profile');
+  for (const name of ['api-design', 'api']) {
+    await mkdir(path.join(source, 'skills', name), { recursive: true });
+    await writeFile(path.join(source, 'skills', name, 'SKILL.md'), `Use ${name}.`);
+  }
+  const skills = (await exportSkills(source)).sort((a, b) => b.name.length - a.name.length);
+  assert.deepEqual(
+    (await installSkills(target, skills)).map(({ name, status }) => [name, status]),
+    [
+      ['api-design', 'installed'],
+      ['api', 'installed'],
+    ],
+  );
+  assert.deepEqual(
+    (await installSkills(target, skills)).map(({ status }) => status),
+    ['kept-existing', 'kept-existing'],
+  );
+});

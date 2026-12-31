@@ -76,7 +76,10 @@ export async function installSkills(home: string, raw: unknown, machineImport = 
       prefix = `mesh-${skill.name}-`,
       name = machineImport ? skill.name : `${prefix}${digest.slice(0, 12)}`;
     const entries = await readdir(root);
-    if (entries.some((entry) => entry === skill.name || entry.startsWith(prefix))) {
+    // The shared copy ends in 12 hex digits: mesh-api-design-… is not a copy of "api".
+    const shared = (entry: string) =>
+      entry.startsWith(prefix) && /^[a-f0-9]{12}$/.test(entry.slice(prefix.length));
+    if (entries.some((entry) => entry === skill.name || shared(entry))) {
       result.push({ name: skill.name, digest, status: 'kept-existing' });
       continue;
     }
