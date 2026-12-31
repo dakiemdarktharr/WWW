@@ -28,6 +28,16 @@ export default function GlassSelect({
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
+  const selected = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const highlight = (index: number) => {
+    setActive(index);
+    requestAnimationFrame(() =>
+      document.getElementById(`${id}-${index}`)?.scrollIntoView({ block: 'nearest' }),
+    );
+  };
   const choose = (index: number) => {
     if (options[index]) onChange(options[index].value);
     setOpen(false);
@@ -52,29 +62,26 @@ export default function GlassSelect({
         aria-activedescendant={open ? `${id}-${active}` : undefined}
         disabled={disabled || !options.length}
         onClick={() => {
-          setActive(
-            Math.max(
-              0,
-              options.findIndex((option) => option.value === value),
-            ),
-          );
+          highlight(selected);
           setOpen(!open);
         }}
         onKeyDown={(event) => {
           if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
             event.preventDefault();
             setOpen(true);
-            setActive((index) =>
+            highlight(
               event.key === 'Home'
                 ? 0
                 : event.key === 'End'
                   ? options.length - 1
-                  : Math.max(
-                      0,
-                      Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)),
-                    ),
+                  : !open
+                    ? selected
+                    : Math.max(
+                        0,
+                        Math.min(options.length - 1, active + (event.key === 'ArrowDown' ? 1 : -1)),
+                      ),
             );
-          } else if (event.key === 'Escape') {
+          } else if (open && event.key === 'Escape') {
             event.preventDefault();
             setOpen(false);
           } else if (open && (event.key === 'Enter' || event.key === ' ')) {

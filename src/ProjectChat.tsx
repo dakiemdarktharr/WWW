@@ -63,6 +63,9 @@ function Avatar({ member, human = false }: { member?: Member; human?: boolean })
   );
 }
 
+// Unsent text survives switching projects and pages until the app closes.
+const drafts = new Map<string, string>();
+
 export default function ProjectChat({
   state,
   project,
@@ -74,7 +77,7 @@ export default function ProjectChat({
   makeDeck,
 }: FoundationProps) {
   const [panel, setPanel] = useState<Context>(null);
-  const [content, setContent] = useState('');
+  const [content, setContent] = useState(() => drafts.get(project?.id || '') || '');
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(80);
   const [replyTo, setReplyTo] = useState<string | null>(null);
@@ -127,7 +130,7 @@ export default function ProjectChat({
     }
   }, [project?.id, activeKey]);
   useEffect(() => {
-    setContent('');
+    setContent(drafts.get(project?.id || '') || '');
     setOrchestrate(false);
     setReplyTo(null);
     setThread(null);
@@ -135,6 +138,9 @@ export default function ProjectChat({
     setLimit(80);
     retry.current = null;
   }, [project?.id]);
+  useEffect(() => {
+    if (project) drafts.set(project.id, content);
+  }, [content]);
   const messages = useMemo(
     () =>
       state.messages
@@ -264,6 +270,9 @@ export default function ProjectChat({
     setSending(true);
     const sentContent = content;
     const sentProject = project.id;
+    // Leaving while this is on its way must not bring the sent text back.
+    drafts.delete(sentProject);
+    let delivered = false;
     const key = JSON.stringify([project.id, content.trim(), replyTo, orchestrate]);
     if (retry.current?.key !== key) retry.current = { key, id: crypto.randomUUID() };
     try {
@@ -274,6 +283,7 @@ export default function ProjectChat({
         clientRequestId: retry.current.id,
         orchestrate,
       });
+      delivered = Boolean(result);
       if (result && currentProject.current === sentProject) {
         setContent((current) => (current === sentContent ? '' : current));
         setReplyTo(null);
@@ -282,6 +292,7 @@ export default function ProjectChat({
         input.current?.focus();
       }
     } finally {
+      if (!delivered && !drafts.get(sentProject)) drafts.set(sentProject, sentContent);
       sendLock.current = false;
       setSending(false);
     }
