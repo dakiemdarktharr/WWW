@@ -856,7 +856,7 @@ try {
   await page.close();
   await accountPage.close();
   const fallbackPage = await context.newPage();
-  await fallbackPage.addInitScript(() => {
+  const withoutWebGL = () => {
     const prototype = HTMLCanvasElement.prototype as unknown as {
       getContext: (type: string, ...args: unknown[]) => unknown;
     };
@@ -866,7 +866,8 @@ try {
         ? null
         : getContext.call(this, type, ...args);
     };
-  });
+  };
+  await fallbackPage.addInitScript(withoutWebGL);
   await fallbackPage.goto(origin);
   await expect(fallbackPage.locator('.kp-puffy-title')).toHaveAttribute(
     'data-title-state',
@@ -890,6 +891,8 @@ try {
   await fallbackPage.close();
   const returning = await browser.newContext({ reducedMotion: 'reduce' });
   await routePortal(returning);
+  // These steps are about navigation and sign-in. Software 3D would only slow them down in CI.
+  await returning.addInitScript(withoutWebGL);
   // A browser that refuses to store anything, as some private modes do.
   await returning.addInitScript(() => {
     indexedDB.open = () => {
