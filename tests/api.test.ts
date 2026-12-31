@@ -540,3 +540,77 @@ test('coordinator closes an open SSE connection without hanging shutdown', async
     await f.close();
   }
 });
+
+test('an edit changes only the fields it sends', async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const atlas = f.store.updateMember(f.store.addMember({ name: 'Atlas', role: 'engineer' }).id, {
+    status: 'ready',
+    account: { type: 'chatgpt', email: 'atlas@example.test' },
+  });
+  const vega = f.store.addMember({ name: 'Vega', role: 'engineer' });
+  const project = f.store.put('project', {
+    id: randomUUID(),
+    name: 'Edits',
+    path: f.dir,
+    goal: 'old goal',
+    memberIds: [atlas.id],
+    createdAt: new Date().toISOString(),
+  });
+  const task = async (input: object) =>
+    (await f.request('POST', '/api/tasks', { projectId: project.id, ...input })).json();
+  const first = await task({ title: 'First' });
+  const second = await task({
+    title: 'Second',
+    description: 'Details',
+    priority: 'high',
+    scope: ['src/second'],
+    dependsOn: [first.id],
+    acceptance: 'It works',
+    status: 'backlog',
+  });
+  const renamed = await f.request('PATCH', `/api/tasks/${second.id}`, { title: 'Renamed' });
+  assert.equal(renamed.statusCode, 200, renamed.body);
+  const { updatedAt: _before, ...before } = second;
+  const { updatedAt: _after, ...after } = renamed.json();
+  assert.deepEqual(after, { ...before, title: 'Renamed' });
+
+  // A provider can take seconds to list its models. Teammates keep editing meanwhile.
+  let asked = () => {};
+  const waiting = new Promise<void>((resolve) => (asked = resolve));
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => (answer = resolve));
+  f.workspace.client = async () =>
+    ({
+      provider: 'codex',
+      start: async () => {},
+      request: async (method: string) => {
+        if (method === 'account/read') return { account: atlas.account };
+        asked();
+        await answered;
+        const model = {
+          id: 'm',
+          model: 'm',
+          displayName: 'M',
+          isDefault: true,
+          defaultReasoningEffort: '',
+          supportedReasoningEfforts: [],
+        };
+        return { data: [model], nextCursor: null };
+      },
+    }) as never;
+  const choosing = f.request('PATCH', `/api/projects/${project.id}/chat-config`, { model: 'm' });
+  const choice = choosing.then((response) => response);
+  await waiting;
+  await f.request('PATCH', `/api/projects/${project.id}`, { goal: 'new goal' });
+  f.workspace.mesh.setMembers(project.id, [atlas.id, vega.id]);
+  answer();
+  assert.equal((await choice).statusCode, 200);
+  const saved = f.store.get<{ goal: string; memberIds: string[]; chatConfig: { model: string } }>(
+    'project',
+    project.id,
+  );
+  assert.equal(saved.chatConfig.model, 'm');
+  assert.equal(saved.goal, 'new goal');
+  assert.deepEqual(saved.memberIds, [atlas.id, vega.id]);
+});

@@ -74,6 +74,20 @@ const taskInput = z
     status: z.enum(['ready', 'backlog']).default('ready'),
   })
   .strict();
+// Defaults belong to a new task. In an edit, a field that was not sent stays as it is.
+const { projectId: _project, kind: _kind, ...taskFields } = taskInput.shape;
+const taskPatch = z
+  .object({
+    ...taskFields,
+    description: taskFields.description.unwrap(),
+    priority: taskFields.priority.unwrap(),
+    scope: taskFields.scope.unwrap(),
+    dependsOn: taskFields.dependsOn.unwrap(),
+    acceptance: taskFields.acceptance.unwrap(),
+    status: taskFields.status.unwrap(),
+  })
+  .partial()
+  .strict();
 
 async function projectModelCatalog(workspace: Workspace, projectId: string): Promise<CodexModel[]> {
   const members = groupMembers(workspace.store, projectId).filter(
@@ -1257,15 +1271,16 @@ export async function buildApp(
       .object({ model: z.string().min(1).max(200).nullable() })
       .strict()
       .parse(request.body);
+    workspace.store.get<Project>('project', projectId);
+    const catalog = input.model === null ? [] : await projectModelCatalog(workspace, projectId);
+    // Read after the wait: teammates can edit the project while providers list models.
     const project = workspace.store.get<Project>('project', projectId);
     const chatConfig = { ...project.chatConfig };
     if (input.model === null) {
       delete chatConfig.model;
       delete chatConfig.reasoningEffort;
     } else {
-      const model = (await projectModelCatalog(workspace, projectId)).find(
-        (candidate) => candidate.model === input.model,
-      );
+      const model = catalog.find((candidate) => candidate.model === input.model);
       if (!model)
         throw new DomainError('This model is not available to a connected project teammate.', 400);
       chatConfig.model = model.model;
@@ -1292,11 +1307,7 @@ export async function buildApp(
       );
     if (['running', 'review', 'done'].includes(task.status) || workspace.store.lease(task.id))
       throw new DomainError('This task cannot be edited while claimed, in review, or integrated.');
-    const patch = taskInput
-      .omit({ projectId: true, kind: true })
-      .partial()
-      .strict()
-      .parse(request.body);
+    const patch = taskPatch.parse(request.body);
     if (patch.dependsOn) workspace.store.validateDependencies(task.id, patch.dependsOn);
     if (patch.scope) patch.scope = patch.scope.length ? patch.scope.map(normalizeScope) : ['.'];
     if (patch.assignedTo) assertGroupMember(workspace.store, task.projectId, patch.assignedTo);
