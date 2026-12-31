@@ -238,6 +238,10 @@ export class SessionManager {
       updatedAt: new Date().toISOString(),
     });
   }
+  /** A message, stop or model change for this task is still being carried out. */
+  isBusyWith(taskId: string) {
+    return this.all().some((session) => session.taskId === taskId && this.busy.has(session.id));
+  }
   hasLive(memberId: string) {
     return this.all().some(
       (session) =>
@@ -586,6 +590,8 @@ export class SessionManager {
       await this.budget(initial);
       if (this.cancelling.has(id))
         throw new DomainError('Session start was cancelled by pause or stop.');
+      if (this.host.mergeBusy.has(initial.projectId))
+        throw new DomainError('Wait for integration before changing this worktree.');
       let session = this.get(id);
       if (
         this.host.store
