@@ -503,4 +503,28 @@ test('a file write keeps its workspace busy until it finishes', async (t) => {
   await write;
   assert.ok(entered);
   await executor.stop();
+
+test('a machine configuration that was never used gives its place to a new one', async (t) => {
+  const { host } = await fixture(t);
+  const pulse = (id: string) =>
+    host.runners.exchange(id, {
+      epoch: host.runners.epoch,
+      ready: true,
+      busy: false,
+      version: 'test',
+      events: [],
+    });
+  const ids: string[] = [];
+  for (let i = 0; i < 8; i++) ids.push(host.runners.add(`machine-${i}`, 'computer').id);
+  for (const id of ids.slice(0, 7)) await pulse(id);
+  const added = host.runners.add('new', 'computer');
+  assert.deepEqual(
+    host.runners
+      .list()
+      .map((node) => node.id)
+      .sort(),
+    [...ids.slice(0, 7), added.id].sort(),
+  );
+  await pulse(added.id);
+  assert.throws(() => host.runners.add('one more', 'computer'), /At most eight/);
 });

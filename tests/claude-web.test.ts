@@ -200,3 +200,49 @@ test('Claude web reads use one device and project, preserve retry results and st
   identity.revoke(identity.authenticate(desktop));
   assert.equal((await rpc(init, undefined, 'Bearer ' + replacement)).statusCode, 401);
 });
+
+test('disconnecting Claude makes room for the next connection', async (t) => {
+  const app = Fastify(),
+    store = new Store(':memory:'),
+    identity = new DesktopIdentity(store, 'https://kivuno.test');
+  app.setErrorHandler((error, _request, reply) =>
+    reply.code(error instanceof DomainError ? error.status : 400).send({ error: 'unavailable' }),
+  );
+  registerClaudeWeb(app, store, identity);
+  t.after(async () => {
+    await app.close();
+    store.close();
+  });
+  const secret = randomBytes(32).toString('hex');
+  const grant = identity.authorize(
+    createHash('sha256').update(secret).digest('base64url'),
+    'Desktop',
+    'test',
+  );
+  identity.approve(grant.userCode, { id: 'Alice', name: 'Alice' });
+  const authorization = 'Bearer ' + identity.token(grant.deviceCode, secret)!.accessToken;
+  const control = async (payload: object) =>
+    (
+      await app.inject({
+        method: 'POST',
+        url: claudeWebControlPath,
+        headers: { authorization },
+        payload,
+      })
+    ).statusCode;
+  const connect = (connectionId: string) =>
+    control({
+      action: 'enroll-account',
+      connectionId,
+      memberId: randomUUID(),
+      profileName: 'Claude',
+      expiresAt: new Date(Date.now() + 20 * 86400000).toISOString(),
+    });
+  for (let i = 0; i < 40; i++) {
+    const connectionId = randomUUID();
+    assert.equal(await connect(connectionId), 200, `Connection ${i + 1}`);
+    assert.equal(await control({ action: 'revoke', connectionId }), 200);
+  }
+  for (let i = 0; i < 32; i++) assert.equal(await connect(randomUUID()), 200);
+  assert.equal(await connect(randomUUID()), 429, 'Live connections still count.');
+});

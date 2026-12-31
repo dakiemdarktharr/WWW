@@ -9,7 +9,7 @@ import {
   claudeTokenPath,
 } from '../shared/claude-discovery.ts';
 import type { Store } from './store.ts';
-import { safeEqual } from './security.ts';
+import { clientNetwork, safeEqual } from './security.ts';
 import type { ClaudeWebGrant } from './claude-web.ts';
 import type { DesktopDevice } from './desktop-auth.ts';
 
@@ -25,6 +25,7 @@ const supportedScopes = z.enum([
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const secret = (prefix: string) => prefix + randomBytes(32).toString('base64url');
 type Timed = { id: string; expiresAt: number };
+type Client = Timed & { approved?: boolean };
 type RequestData = Timed & {
   state: string;
   clientId: string;
@@ -119,7 +120,8 @@ export function registerClaudeOAuth(
   function limit(endpoint: string, req: FastifyRequest, maximum: number) {
     const now = Date.now();
     for (const [id, row] of minute) if (row.expires <= now) minute.delete(id);
-    const key = endpoint + ':' + (req.headers['x-relay-client-ip'] || req.ip);
+    const address = req.headers['x-relay-client-ip'] || req.ip;
+    const key = `${endpoint}:${clientNetwork(address) ?? address}`;
     const count = minute.get(key) || { count: 0, expires: now + 60_000 };
     if (minute.size >= 2048 && !minute.has(key)) return false;
     minute.set(key, count);
@@ -204,8 +206,21 @@ export function registerClaudeOAuth(
         !registration.safeParse(req.body).success
       )
         return reply.code(400).send({ error: 'invalid_client_metadata' });
-      if (!available('claudeOAuthClient', 2048))
-        return reply.code(429).send({ error: 'temporarily_unavailable' });
+      if (!available('claudeOAuthClient', 2048)) {
+        // Anyone can register, so abandoned registrations must not keep others out.
+        // Clients approved before this mark existed are known by their tokens.
+        const inUse = new Set(
+          ['claudeOAuthAccess', 'claudeOAuthRefresh'].flatMap((kind) =>
+            store.all<Token>(kind).map((token) => token.clientId),
+          ),
+        );
+        const oldest = store
+          .all<Client>('claudeOAuthClient')
+          .filter((client) => !client.approved && !inUse.has(client.id))
+          .sort((a, b) => a.expiresAt - b.expiresAt)[0];
+        if (!oldest) return reply.code(429).send({ error: 'temporarily_unavailable' });
+        store.remove('claudeOAuthClient', oldest.id);
+      }
       const clientId = secret('kcd_');
       store.put<Timed>('claudeOAuthClient', {
         id: clientId,
@@ -325,6 +340,8 @@ export function registerClaudeOAuth(
             expiresAt: Math.min(Date.now() + 60_000, grants[0].expiresAt),
             grantId: grants[0].id,
           });
+          const client = store.lookup<Client>('claudeOAuthClient', row.clientId);
+          if (client) store.put<Client>('claudeOAuthClient', { ...client, approved: true });
           redirect.searchParams.set('code', code);
         } else redirect.searchParams.set('error', 'access_denied');
         store.remove('claudeOAuthRequest', row.id);

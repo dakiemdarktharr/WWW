@@ -255,3 +255,33 @@ test('cloud gateway retains legacy owner access, blocks reserved signup/foreign 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('password recovery counts one IPv6 network as one client', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'relay-recovery-limit-'));
+  const origin = 'https://relay.example';
+  const identity = await createCloudIdentity({
+    directory,
+    origin,
+    secret: randomBytes(32).toString('hex'),
+    bootstrapPassword: randomBytes(24).toString('hex'),
+  });
+  t.after(async () => {
+    identity.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const recover = async (ip: string, user: number) =>
+    (
+      await identity.handler(
+        new Request(origin + '/api/auth/request-password-reset', {
+          method: 'POST',
+          headers: { origin, 'content-type': 'application/json', 'x-relay-client-ip': ip },
+          body: JSON.stringify({ email: `user${user}@example.com` }),
+        }),
+      )
+    ).status;
+  const statuses: number[] = [];
+  for (let i = 0; i < 25; i++) statuses.push(await recover(`2001:db8:1:1::${i + 1}`, i));
+  assert.equal(statuses.indexOf(429), 20);
+  assert.ok(statuses.slice(20).every((status) => status === 429));
+  assert.notEqual(await recover('2001:db8:1:2::1', 100), 429);
+});

@@ -266,6 +266,15 @@ export function registerClaudeWeb(
     for (const id of sessions.keys()) closeSession(id);
   });
 
+  /** Revoked grants stay stored so their tokens cannot return, but use no place. */
+  function enrollmentFull(grants: Grant[], ownerId: string) {
+    const live = grants.filter((grant) => !grant.revoked);
+    return (
+      live.length >= 1024 ||
+      live.filter((grant) => grant.ownerId === ownerId).length >= 32 ||
+      grants.filter((grant) => grant.ownerId === ownerId).length >= 512
+    );
+  }
   function valid(grant: Grant | undefined): grant is Grant {
     if (!grant || grant.revoked || grant.expiresAt <= Date.now()) return false;
     if (grant.accountGrantId) {
@@ -455,7 +464,7 @@ export function registerClaudeWeb(
         const active = rows.filter((g) => g.expiresAt > now);
         if (active.some((g) => g.deviceId === device.id && g.connectionId === input.connectionId))
           throw new DomainError('This connector ID is already registered.', 409);
-        if (active.length >= 1024 || active.filter((g) => g.ownerId === owner.id).length >= 32)
+        if (enrollmentFull(active, owner.id))
           throw new DomainError('Connector enrollment limit reached.', 429);
         const account = store.put<Grant>('claudeWebGrant', {
           id: 'account:' + randomUUID(),
@@ -513,10 +522,7 @@ export function registerClaudeWeb(
         } else {
           if (account && active.some((g) => g.accountGrantId === account.id && valid(g)))
             throw new DomainError('Revoke the current shared project before sharing another.', 409);
-          if (
-            active.length >= 1024 ||
-            active.filter((grant) => grant.ownerId === owner.id).length >= 32
-          )
+          if (enrollmentFull(active, owner.id))
             throw new DomainError('The connector enrollment limit has been reached.', 429);
           store.put<Grant>('claudeWebGrant', {
             id: input.tokenHash,

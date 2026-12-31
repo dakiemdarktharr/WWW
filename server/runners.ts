@@ -109,8 +109,15 @@ export class Runners {
     }));
   }
   add(name: string, kind: RunnerNode['kind'], executionProjectId?: string) {
-    if (this.host.store.all('runner').length >= 8)
-      throw new DomainError('At most eight machines can be paired.');
+    const paired = this.host.store.all<RunnerNode>('runner');
+    if (paired.length >= 8) {
+      // A configuration that no machine ever used gives its place to the new one.
+      const unused = paired
+        .filter((node) => !node.lastSeen)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+      if (!unused) throw new DomainError('At most eight machines can be paired.');
+      this.host.store.remove('runner', unused.id);
+    }
     const token = randomBytes(32).toString('base64url');
     const node = this.host.store.put('runner', {
       id: randomUUID(),
