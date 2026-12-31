@@ -13,6 +13,8 @@ import type {
 import { normalizeScope, scopesOverlap } from './security.ts';
 
 const messageSequence = "json_extract(data,'$.sequence')";
+const eventSession = "json_extract(data,'$.sessionId')";
+const sessionEvents = `FROM records WHERE kind='sessionEvent' AND ${eventSession}=? ORDER BY rowid DESC`;
 const projectMessages = "FROM records WHERE kind='message' AND json_extract(data,'$.projectId')=?";
 const clientRequest = "json_extract(data,'$.clientRequestId')";
 const humanRequests = `${projectMessages} AND json_extract(data,'$.authorId') IS NULL AND json_extract(data,'$.kind')='message'`;
@@ -47,6 +49,7 @@ export class Store extends EventEmitter {
       CREATE INDEX IF NOT EXISTS room_message_sequence ON records(kind,${messageSequence}) WHERE kind='message';
       CREATE INDEX IF NOT EXISTS room_message_project_sequence ON records(json_extract(data,'$.projectId'),${messageSequence}) WHERE kind='message';
       CREATE INDEX IF NOT EXISTS room_message_request ON records(json_extract(data,'$.projectId'),${clientRequest},${messageSequence}) WHERE kind='message' AND ${clientRequest} IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS session_event ON records(${eventSession}) WHERE kind='sessionEvent';
       CREATE TABLE IF NOT EXISTS leases (taskId TEXT PRIMARY KEY, memberId TEXT UNIQUE NOT NULL, projectId TEXT NOT NULL, token TEXT NOT NULL, scopes TEXT NOT NULL, heartbeat INTEGER NOT NULL, orphaned INTEGER NOT NULL DEFAULT 0);`);
     const columns = this.db.prepare('PRAGMA table_info(leases)').all() as { name: string }[];
     if (!columns.some((column) => column.name === 'sessionId'))
@@ -154,6 +157,23 @@ export class Store extends EventEmitter {
     )
       .reverse()
       .map((row) => JSON.parse(row.data));
+  }
+  /** The newest events of one session, oldest first. */
+  sessionEvents<T>(sessionId: string, limit = 500): T[] {
+    return (
+      this.db.prepare(`SELECT data ${sessionEvents} LIMIT ?`).all(sessionId, limit) as {
+        data: string;
+      }[]
+    )
+      .reverse()
+      .map((row) => JSON.parse(row.data));
+  }
+  trimSessionEvents(sessionId: string, keep = 500) {
+    this.db
+      .prepare(
+        `DELETE FROM records WHERE rowid IN (SELECT rowid ${sessionEvents} LIMIT -1 OFFSET ?)`,
+      )
+      .run(sessionId, keep);
   }
   lookup<T>(kind: string, id: string): T | undefined {
     const row = this.db.prepare('SELECT data FROM records WHERE kind=? AND id=?').get(kind, id) as

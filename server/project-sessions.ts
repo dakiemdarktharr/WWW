@@ -50,11 +50,8 @@ export function readProjectSession(
   return {
     session: describe(session, owner),
     messages: store
-      .all<SessionEvent>('sessionEvent')
-      .filter(
-        (event) =>
-          event.sessionId === session.id && (event.kind === 'user' || event.kind === 'agent'),
-      )
+      .sessionEvents<SessionEvent>(session.id)
+      .filter((event) => event.kind === 'user' || event.kind === 'agent')
       .slice(-16)
       .map(({ kind, text, createdAt }) => ({ kind, text: redact(text).slice(0, 1000), createdAt })),
   };

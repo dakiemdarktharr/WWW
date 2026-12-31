@@ -252,10 +252,7 @@ export class SessionManager {
   }
   events(id: string) {
     this.get(id);
-    return this.host.store
-      .all<SessionEvent>('sessionEvent')
-      .filter((event) => event.sessionId === id)
-      .slice(-500);
+    return this.host.store.sessionEvents<SessionEvent>(id);
   }
   event(id: string, kind: SessionEvent['kind'], text: string) {
     const result = this.host.store.put('sessionEvent', {
@@ -265,11 +262,7 @@ export class SessionManager {
       text: redact(text),
       createdAt: new Date().toISOString(),
     } satisfies SessionEvent);
-    const old = this.host.store
-      .all<SessionEvent>('sessionEvent')
-      .filter((event) => event.sessionId === id)
-      .slice(0, -500);
-    for (const event of old) this.host.store.remove('sessionEvent', event.id);
+    this.host.store.trimSessionEvents(id);
     return result;
   }
   approvals() {

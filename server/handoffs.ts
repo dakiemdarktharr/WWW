@@ -381,8 +381,8 @@ export class Handoffs {
       toMemberId: member.id,
       summary: `Quota checkpoint: ${task.title}. ${task.summary || 'See the persisted session events for the latest work.'}`,
       nextSteps: `Continue the assigned task and verify acceptance: ${task.acceptance}\n${task.description}\nSaved conversation context:\n${this.host.store
-        .all<{ sessionId: string; kind: string; text: string }>('sessionEvent')
-        .filter((event) => event.sessionId === source.id && ['user', 'agent'].includes(event.kind))
+        .sessionEvents<{ kind: string; text: string }>(source.id)
+        .filter((event) => ['user', 'agent'].includes(event.kind))
         .slice(-8)
         .map((event) => `${event.kind}: ${event.text}`)
         .join('\n')
