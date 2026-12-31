@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import Fastify from 'fastify';
 import { DesktopIdentity } from '../server/desktop-auth.ts';
 import { DomainError, Store } from '../server/store.ts';
-import { registerClaudeWeb } from '../server/claude-web.ts';
+import { registerClaudeWeb, type ClaudeWebGrant } from '../server/claude-web.ts';
+import { registerClaudeOAuth } from '../server/claude-oauth.ts';
+import { claudeRegisterPath } from '../shared/claude-discovery.ts';
 import { claudeMcpPath, claudeWebControlPath } from '../shared/claude-web.ts';
 
 test('Claude OAuth binds public clients, owner consent, project, PKCE, and token lifetime', async (t) => {
@@ -493,4 +495,47 @@ test('Claude OAuth binds public clients, owner consent, project, PKCE, and token
   store.put('claudeWebGrant', { ...older, requestedAt: Date.now() - 700000 });
   store.put('claudeWebGrant', { ...recent, requestedAt: Date.now() - 700000 });
   assert.equal((await inspect(consentRequest)).json().recommendedConnectionId, undefined);
+});
+
+test('abandoned Claude registrations cannot keep new clients out', async (t) => {
+  const app = Fastify(),
+    store = new Store(':memory:');
+  registerClaudeOAuth(
+    app,
+    store,
+    { origin: 'https://kivuno.test', ownerId: () => 'Alice' },
+    (grant): grant is ClaudeWebGrant => !!grant,
+  );
+  t.after(async () => {
+    await app.close();
+    store.close();
+  });
+  const register = (ip: string) =>
+    app.inject({
+      method: 'POST',
+      url: claudeRegisterPath,
+      headers: { 'content-type': 'application/json', 'x-relay-client-ip': ip },
+      payload: { redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] },
+    });
+  const now = Date.now();
+  store.transaction(() => {
+    for (let i = 0; i < 2048; i++)
+      store.put('claudeOAuthClient', {
+        id: `client-${i}`,
+        expiresAt: now + 86400000 + i,
+        ...(i === 0 ? { approved: true } : {}),
+      });
+  });
+  store.put('claudeOAuthRefresh', { id: 'token', clientId: 'client-1', expiresAt: now + 86400000 });
+  const added = await register('198.51.100.7');
+  assert.equal(added.statusCode, 201);
+  assert.ok(store.lookup('claudeOAuthClient', added.json().client_id));
+  assert.ok(store.lookup('claudeOAuthClient', 'client-0'), 'An approved client is never dropped.');
+  assert.ok(store.lookup('claudeOAuthClient', 'client-1'), 'Nor is one with a token.');
+  assert.equal(store.lookup('claudeOAuthClient', 'client-2'), undefined);
+  assert.equal(store.all('claudeOAuthClient').length, 2048);
+  // One subscriber controls a whole /64, so its addresses share one limit.
+  const statuses = [];
+  for (let i = 0; i < 17; i++) statuses.push((await register(`2001:db8:1:1::${i}`)).statusCode);
+  assert.deepEqual([statuses[15], statuses[16]], [201, 429]);
 });

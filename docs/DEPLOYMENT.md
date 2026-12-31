@@ -6,7 +6,7 @@ The Vite frontend calls same-origin Vercel Node Functions at `/api/*`. The gatew
 
 ## Sign in
 
-The owner password is generated randomly during provisioning and delivered separately in `.local/cloud/WORKSPACE-ACCESS.txt`, never in Git or public assets. Enter it on the web, including on another device. Public signup creates separate Kivuno identities; only the immutable bootstrap owner can access the legacy hosted workspace. The owner can change the password through Better Auth's authenticated `/api/auth/change-password` endpoint; bootstrap never resets an existing owner's password.
+The owner password is generated randomly during provisioning and delivered separately in `.local/cloud/WORKSPACE-ACCESS.txt`, never in Git or public assets. Enter it on the web, including on another device. Public signup creates separate Kivuno identities; only the immutable bootstrap owner can access the legacy hosted workspace. The owner password cannot be changed through the web yet, and bootstrap never resets an existing owner's password.
 
 In Team, add profiles and sign in to each OpenAI account yourself using device codes. The server forces device authentication, avoiding a localhost OAuth callback. Separate `CODEX_HOME` directories hold each profile's real ChatGPT subscription credentials. Skills/plugins are server installations; those on your desktop are not automatically copied or synchronized by OpenAI sign-in.
 

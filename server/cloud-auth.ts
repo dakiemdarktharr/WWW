@@ -7,7 +7,6 @@ import { fromNodeHeaders } from 'better-auth/node';
 import type { IncomingHttpHeaders } from 'node:http';
 import { z } from 'zod';
 import { createHmac } from 'node:crypto';
-import { isIP } from 'node:net';
 import { MongoClient } from 'mongodb';
 import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import type { BetterAuthOptions } from 'better-auth';
@@ -290,8 +289,7 @@ export async function createCloudIdentity(options: {
             { code: 'INVALID_RECOVERY_INPUT', message: 'Check the recovery details.' },
             { status: 400 },
           );
-        const suppliedIp = request.headers.get('x-relay-client-ip') || '';
-        const ip = isIP(suppliedIp) ? suppliedIp : 'unknown';
+        const ip = clientNetwork(request.headers.get('x-relay-client-ip')) ?? 'unknown';
         if (
           !limit(`ip:${ip}`, 20, 15 * 60_000) ||
           (requesting && !limit(`email:${(input.data as { email: string }).email}`, 5, 60 * 60_000))
