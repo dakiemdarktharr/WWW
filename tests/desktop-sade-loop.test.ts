@@ -3,14 +3,14 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
 
-type Poll = { active: string[]; projectOrchestration?: true };
+type Poll = { active: string[]; grants: unknown[]; projectOrchestration?: true };
 const source = await readFile(new URL('../desktop/main.cjs', import.meta.url), 'utf8');
 const start = source.indexOf('async function sharedSadeLoop');
 const loop = source.slice(start, source.indexOf('\nfunction trusted(', start));
 assert.ok(start > 0 && loop.length > 1000);
 
 /** Runs the real desktop loop until every answer is used, and returns what it sent. */
-async function polls(statuses: number[]) {
+async function polls(statuses: number[], startsJob = true) {
   const sent: Poll[] = [];
   let active: string[] = [];
   const owner = { accessToken: 'test' };
@@ -44,7 +44,7 @@ async function polls(statuses: number[]) {
       const status = statuses[sent.length];
       sent.push(body);
       if (sent.length === statuses.length) context.quitting = true;
-      if (sent.length === 2) active = ['running-project-job'];
+      if (sent.length === 2 && startsJob) active = ['running-project-job'];
       return status === 200
         ? {
             response: { ok: true, status },
@@ -70,4 +70,11 @@ test('one failed poll keeps running project work connected', async () => {
 test('a coordinator that rejects a poll is asked for its features again', async () => {
   const sent = await polls([200, 200, 400, 200]);
   assert.equal(sent[3].projectOrchestration, undefined);
+});
+
+test('an idle desktop asks for the features again after an outage, before it offers work', async () => {
+  const sent = await polls([200, 200, 503, 200, 200], false);
+  assert.equal(sent[2].grants.length, 1);
+  assert.equal(sent[3].grants.length, 0);
+  assert.equal(sent[4].projectOrchestration, true);
 });
