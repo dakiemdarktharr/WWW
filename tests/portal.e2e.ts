@@ -351,7 +351,8 @@ try {
   await expect(demoSend).toBeDisabled();
   await expect(
     chat.locator('[data-demo-message="goal-1"], [data-demo-message="goal-0"]').first(),
-  ).toBeVisible({ timeout: 30000 });
+    // One cycle takes 21 s, and over twice that where 3D is rendered in software.
+  ).toBeVisible({ timeout: 90000 });
   await chat.getByRole('button', { name: 'Pause demo' }).click();
   // On a slow device a scroll event can arrive after a new message made the transcript
   // taller. That is not the visitor scrolling back, so the demo keeps following.
