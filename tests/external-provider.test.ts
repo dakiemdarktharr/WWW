@@ -8,7 +8,7 @@ import { ExternalProviders } from '../server/external-provider.ts';
 import { Workspace } from '../server/service.ts';
 import { Store } from '../server/store.ts';
 import { createWorktree, git } from '../server/git.ts';
-import type { CodexSession, Project, Task, Workflow } from '../shared/types.ts';
+import type { CodexSession, Member, Project, Task, Workflow } from '../shared/types.ts';
 import { buildApp } from '../server/app.ts';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
@@ -788,4 +788,18 @@ test('real stdio MCP transport authenticates a scoped local HTTP endpoint withou
   assert.match(denied.error.message, /expired/);
   child.stdin.end();
   await new Promise<void>((resolve) => child.once('exit', () => resolve()));
+});
+
+test('an old external connection does not take a profile that runs locally offline', async (t) => {
+  const f = await fixture(t, 'antigravity');
+  const { result } = f.connect();
+  f.external.revoke(result.id);
+  assert.equal(f.store.get<Member>('member', f.member.id).status, 'offline');
+  f.store.updateMember(f.member.id, {
+    integration: 'native',
+    managedRuntime: true,
+    status: 'working',
+  });
+  f.external.list();
+  assert.equal(f.store.get<Member>('member', f.member.id).status, 'working');
 });
