@@ -156,6 +156,13 @@ export async function buildApp(
       origin = request.headers.origin;
     const cloud = options.cloud;
     const pathname = request.url.split('?')[0];
+    // The checks below read the raw address, but the router also accepts /%61pi/state and
+    // http://host/api/state. Without this, those reach a route with no check at all.
+    if (
+      request.routeOptions.url?.startsWith('/api/') &&
+      (!pathname.startsWith('/api/') || pathname.includes('%'))
+    )
+      return reply.code(400).send({ error: 'Use the plain address of this API.' });
     if (!cloud && pathname === '/api/external-agent/rpc') {
       if (
         !host ||
