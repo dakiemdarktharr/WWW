@@ -1747,6 +1747,10 @@ export class Workspace {
       throw new DomainError('Only a completed task in review can be integrated.');
     if (this.mergeBusy.has(task.projectId) || this.checkingTasks.has(taskId))
       throw new DomainError('Another check or integration is in progress.');
+    if (this.sessions.isBusyWith(taskId))
+      throw new DomainError(
+        'A new message for this task is starting. Wait for it, then try again.',
+      );
     this.mergeBusy.add(task.projectId);
     try {
       const sharedJob = task.sharedSadeJobId;

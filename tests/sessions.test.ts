@@ -657,6 +657,55 @@ test('pause during quota preflight fences the late claim and consumes no model t
   assert.equal(f.peers.size, 0);
 });
 
+test('a task cannot be integrated while a follow-up for it is starting', async (t) => {
+  const f = await fixture(t),
+    session = await f.create('Follow-up race', ['a.txt']);
+  await f.workspace.sessions.send(session.id, 'Add a file.');
+  const task = f.store.get<Task>('task', session.taskId);
+  await writeFile(path.join(task.worktree!, 'a.txt'), 'one\n');
+  assert.equal((await f.complete(session)).status, 'review');
+  const refresh = f.workspace.quota.refresh.bind(f.workspace.quota);
+  let release!: () => void, entered!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const waiting = new Promise<void>((resolve) => (entered = resolve));
+  f.workspace.quota.refresh = async (memberId) => {
+    entered();
+    await gate;
+    return refresh(memberId);
+  };
+  const followUp = f.workspace.sessions.send(session.id, 'One more edit.');
+  await waiting;
+  await assert.rejects(f.workspace.accept(task.id), /new message for this task is starting/);
+  release();
+  assert.equal((await followUp).status, 'running');
+  assert.equal(f.store.get<Task>('task', task.id).status, 'running');
+  assert.ok(f.store.lease(task.id));
+  // The finished follow-up can be integrated as usual.
+  f.workspace.quota.refresh = refresh;
+  await f.complete(session);
+  assert.equal((await f.workspace.accept(task.id)).status, 'done');
+});
+
+test('a follow-up that was still starting stops when the project begins an integration', async (t) => {
+  const f = await fixture(t),
+    session = await f.create('Integration race', ['src']);
+  await f.workspace.sessions.send(session.id, 'Implement the task.');
+  await f.complete(session);
+  const turns = f.peers.get(session.id)!.turn;
+  const refresh = f.workspace.quota.refresh.bind(f.workspace.quota);
+  f.workspace.quota.refresh = async (memberId) => {
+    f.workspace.mergeBusy.add(f.project.id);
+    return refresh(memberId);
+  };
+  await assert.rejects(
+    f.workspace.sessions.send(session.id, 'One more edit.'),
+    /Wait for integration/,
+  );
+  f.workspace.mergeBusy.clear();
+  assert.equal(f.peers.get(session.id)!.turn, turns);
+  assert.equal(f.store.get<Task>('task', session.taskId).status, 'review');
+});
+
 test('pause during turn-start waits for confirmed process stop and retains its fenced lease', async (t) => {
   const f = await fixture(t),
     session = await f.create('Late turn', ['src']);
