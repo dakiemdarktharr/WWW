@@ -204,7 +204,7 @@ export function BillingWallet({
         )}
         {error && (
           <p role="alert" className="billing-alert">
-            {error}{' '}
+            {tr(error)}{' '}
             <button
               type="button"
               className="billing-switch"
@@ -333,7 +333,7 @@ export function BillingWallet({
       )}
       {error && (
         <p role="alert" className="billing-alert">
-          {error}
+          {tr(error)}
         </p>
       )}
       {!working && !mode && (

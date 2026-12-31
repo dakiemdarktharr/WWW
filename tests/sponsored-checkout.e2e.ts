@@ -306,5 +306,28 @@ test('sponsored checkout provisions the account wallet at signup and grants a re
     store.get<{ paidUntil: number }>('billingEntitlement', account.id).paidUntil,
     order.paidUntil,
   );
+  await page.getByRole('button', { name: 'Gia hạn thêm 30 ngày', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Ký mua gói · 0 USDC', exact: true }),
+  ).toBeEnabled();
+  // A payment left over from the old checkout must not hide the plan list.
+  await page.evaluate((id) => {
+    const hash = '0x' + 'cd'.repeat(32);
+    localStorage.setItem(`kivuno:fuji:pending:${id}`, JSON.stringify({ id: hash, hash }));
+  }, account.id);
+  await page.reload();
+  await expect(page.locator('.billing-current strong')).toHaveText('Plus');
+  await expect(page.locator('.plan-banner--max')).toBeVisible();
+  // Server messages follow the page language.
+  store.transaction(() => {
+    for (let i = 0; i < 10; i++)
+      store.put('sponsoredOrder', { ...order, id: `used-${i}`, createdAt: Date.now() });
+  });
+  await page.addInitScript(() => localStorage.setItem('kivuno-portal-locale', 'en'));
+  await page.reload();
+  await page.locator('.plan-banner--max').click();
+  await page.getByRole('button', { name: 'Continue to payment · Max', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign for 0 USDC', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('today’s limit of 10 demo orders');
   assert.deepEqual(browserErrors, []);
 });

@@ -179,6 +179,14 @@ export function SponsoredCheckout({
       setBusy(false);
     }
   }
+  function forget() {
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      /* No storage. */
+    }
+    setOrder(null);
+  }
   const confirmed = order?.status === 'confirmed';
   const pending = order?.status === 'pending';
   return (
@@ -217,7 +225,7 @@ export function SponsoredCheckout({
       </div>
       {error && (
         <p role="alert" className="billing-alert">
-          {error}
+          {tr(error)}
         </p>
       )}
       {pending && (
@@ -262,16 +270,16 @@ export function SponsoredCheckout({
               : tr('Ký mua gói · 0 USDC')}
         </button>
       )}
+      {confirmed && (
+        <button className="billing-primary" onClick={forget}>
+          {tr('Gia hạn thêm 30 ngày')}
+        </button>
+      )}
       {(confirmed || order?.status === 'failed') && (
         <button
           className="billing-secondary"
           onClick={() => {
-            try {
-              localStorage.removeItem(storageKey);
-            } catch {
-              /* No storage. */
-            }
-            setOrder(null);
+            forget();
             window.location.assign('/billing');
           }}
         >
