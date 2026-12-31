@@ -268,3 +268,53 @@ test('profile selection lets users choose which profiles remain active within th
   assert.equal((await select(['not-owned'])).statusCode, 403);
   assert.equal((await select(['device:2', 'device:2'])).statusCode, 400);
 });
+
+test('syncing many provider profiles reads the profile table a fixed number of times', async (t) => {
+  const store = new Store(':memory:');
+  const owner = { id: 'owner', name: 'Owner', email: 'owner@example.test' };
+  const identity = new DesktopIdentity(store, 'https://example.test');
+  const app = Fastify();
+  registerBillingRoutes(app, store, async () => owner, identity);
+  t.after(async () => {
+    identity.close();
+    await app.close();
+    store.close();
+  });
+  const proof = randomBytes(32).toString('base64url');
+  const grant = identity.authorize(
+    createHash('sha256').update(proof).digest('base64url'),
+    'Mac',
+    'test',
+  );
+  identity.approve(grant.userCode, owner);
+  const { accessToken } = identity.token(grant.deviceCode, proof)!;
+  let reads = 0;
+  const all = store.all.bind(store);
+  store.all = (kind) => {
+    if (kind === 'billingProfile') reads++;
+    return all(kind);
+  };
+  const sync = async (count: number) => {
+    reads = 0;
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/desktop/profiles',
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        action: 'sync',
+        profiles: Array.from({ length: count }, (_, index) => ({
+          name: `Profile ${index}`,
+          profileId: randomUUID(),
+          provider: 'codex',
+        })),
+      },
+    });
+    return { status: response.statusCode, reads, body: response.json() };
+  };
+  const small = await sync(5);
+  const large = await sync(300);
+  assert.equal(large.status, 200);
+  assert.equal(large.reads, small.reads);
+  assert.equal(large.body.lockedIds.length, 297, 'The free plan still selects three profiles.');
+  assert.equal((await sync(1_001)).status >= 400, true);
+});

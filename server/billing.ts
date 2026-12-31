@@ -151,6 +151,7 @@ export function registerBillingRoutes(
   const provider = new JsonRpcProvider(rpcUrl, FUJI_CHAIN_ID, { staticNetwork: true });
   const challenges = new Map<string, { count: number; at: number }>();
   const paymentAttempts = new Map<string, { count: number; at: number }>();
+  const profileRequests = new Map<string, { count: number; at: number }>();
 
   const userFor = async (request: FastifyRequest) => {
     const user = await currentUser(request);
@@ -424,11 +425,12 @@ export function registerBillingRoutes(
                   })
                   .strict(),
               )
-              .max(10_000),
+              .max(1_000),
           })
           .strict(),
       ]);
       const input = command.parse(request.body);
+      limited(profileRequests, owner.id, 120);
       return store.transaction(() => {
         const now = Date.now();
         for (const profile of store.all<BillingProfile>('billingProfile'))
@@ -545,6 +547,9 @@ export function registerBillingRoutes(
             updatedAt: new Date().toISOString(),
           });
         }
+        // Reading every row again for each profile froze the server for all accounts.
+        const limit = profileLimit(owner.id);
+        let selectedCount = profileRows(owner.id).filter((profile) => profile.selected).length;
         for (const supplied of activeProfiles) {
           const key = reservationId(deviceId, supplied.profileId);
           const existing = store.lookup<BillingProfile>('billingProfile', key);
@@ -558,9 +563,8 @@ export function registerBillingRoutes(
               updatedAt: new Date().toISOString(),
             });
           } else {
-            const limit = profileLimit(owner.id);
-            const count = profileRows(owner.id).filter((profile) => profile.selected).length;
-            const selected = limit === null || count < limit;
+            const selected = limit === null || selectedCount < limit;
+            if (selected) selectedCount++;
             const nowIso = new Date().toISOString();
             store.put('billingProfile', {
               id: key,
