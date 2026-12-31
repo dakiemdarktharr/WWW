@@ -1400,7 +1400,8 @@ export class GroupSade {
         'The previous Sade request is stopping. Wait for its desktop lease to expire before starting again.',
         409,
       );
-    const content = redact(message.content);
+    // Hiding a secret can make the text longer than the desktop accepts.
+    const content = redact(message.content).slice(0, 8000);
     const projectKind = !readOnly ? requestedSadeProject(content) : undefined;
     if (message.sade.catalogue && projectKind !== 'storefront')
       throw new DomainError('Attach a catalogue to a storefront request.', 400);
@@ -2295,9 +2296,9 @@ export class GroupSade {
       if (result.kind !== 'project-brief')
         throw new DomainError('The preparation harness must submit its research brief.', 400);
       job.projectBrief = {
-        title: redact(result.brief.title),
-        summary: redact(result.brief.summary),
-        sources: result.brief.sources.map((source) => redact(source)),
+        title: redact(result.brief.title).slice(0, 140),
+        summary: redact(result.brief.summary).slice(0, 1600),
+        sources: result.brief.sources.map((source) => redact(source).slice(0, 350)),
       };
       job.summary = job.projectBrief.summary;
       job.state = 'done';

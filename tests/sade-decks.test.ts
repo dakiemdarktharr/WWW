@@ -57,6 +57,14 @@ test('PowerPoint job leases deduplicate retries, isolate owners, and reject stal
   const duplicate = service.execute('owner', { ...original, id: randomUUID() });
   assert('deck' in duplicate && duplicate.deck.id === id);
   assert.deepEqual(service.execute('another-owner', { action: 'list' }), { decks: [] });
+  // Hiding a secret must not push the request past the generator's limit.
+  const long = service.execute('long-request', {
+    action: 'start',
+    id: randomUUID(),
+    prompt: `${request} ${'x'.repeat(2930)} password=x`,
+  });
+  assert('work' in long && long.work);
+  assert.ok(long.work.prompt.length <= 3000);
   assert.throws(() => service.execute('another-owner', { action: 'download', id }), {
     status: 404,
   });
