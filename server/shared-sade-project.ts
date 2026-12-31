@@ -195,7 +195,7 @@ const paper =
   /\b(?:paper|academic article|research article|bai bao(?: khoa hoc)?|bai nghien cuu|luan van)\b/;
 const slides = /\b(?:slides?|powerpoint|pptx?|deck|bai thuyet trinh|bo trinh chieu)\b/;
 const shop =
-  /\b(?:storefront|e[- ]?commerce|online (?:shop|store)|shop online|(?:web(?:site)?|trang web|trang|site) (?:ban hang|thuong mai dien tu|cua hang)|(?:website|site|landing page) (?:for|to sell)\b)/;
+  /\b(?:storefront|e[- ]?commerce|online (?:shop|store)|shop online|(?:web(?:site)?|trang web|trang|site) (?:ban hang|thuong mai dien tu|cua hang)|(?:website|site|landing page) (?:to sell\b|for\b.{0,60}\b(?:shop|store|products?|orders?|selling|sales?|buyers)\b))/;
 const dashboard =
   /\b(?:(?:sales|revenue|orders?|commerce) (?:analytics )?dashboard|dashboard\b.{0,45}\b(?:sales|revenue|ban hang|doanh so|doanh thu|don hang)|bang dieu khien\b.{0,45}\b(?:ban hang|doanh so|doanh thu)|bang theo doi\b.{0,45}\b(?:doanh so|doanh thu|don hang))\b/;
 const holdOpening =
@@ -235,8 +235,18 @@ export function requestedSadeProject(input: string): SadeProjectKind | undefined
 }
 
 export function asksForProjectStatus(input: string) {
-  return /^(?:\s*@sade[ ,:]+)?\s*(?:tien do\b|cap nhat (?:giup |cho )?(?:minh |toi |em )?(?:tien do|du an)|du an (?:den dau|toi dau)|(?:cho|minh muon biet)\b.{0,30}\b(?:den dau|tien do)|(?:any |project )?status\b|what(?:'s| is) (?:the |our )?(?:status|progress)|how(?:'s| is) (?:the |our )?(?:project|work) going)/.test(
-    fold(input),
+  const message = fold(input);
+  // "Status codes are wrong, fix them" or "update the project to Node 24" asks for work.
+  const asks = /\?\s*$|\b(?:den dau|toi dau|the nao|ra sao|sao roi)\b/.test(message);
+  if (
+    !asks &&
+    /\b(?:fix|change|rename|remove|add|sua|chinh|doi|them|xoa)\b|\b[\w-]+\/[\w./-]+\.\w+/.test(
+      message,
+    )
+  )
+    return false;
+  return /^(?:\s*@sade[ ,:]+)?\s*(?:tien do\b(?! hien thi)|cap nhat (?:giup |cho )?(?:minh |toi |em )?(?:tien do|du an(?=\s*(?:nhe|nha|di|voi|den dau|the nao)?\s*[.!?]*$))|du an (?:den dau|toi dau)|(?:cho|minh muon biet)\b.{0,30}\b(?:den dau|tien do)|(?:any |project )?status\b(?=\s*(?:$|[?.!,:]|(?:update|report|check|please|so far|today|now|of|on|for)\b))|what(?:'s| is) (?:the |our )?(?:status|progress)|how(?:'s| is) (?:the |our )?(?:project|work) going)/.test(
+    message,
   );
 }
 
@@ -291,10 +301,16 @@ export function namedProjectHarnesses(
 ): SharedTeammate[] | undefined {
   const subject = responsibility[key];
   if (!subject) return;
-  const clauses = fold(content.replace(/["“«][^"”»]+["”»]/g, ' ')).split(/[\r\n,;.!?]+/);
+  const clauses = fold(content.replace(/["“«][^"”»]+["”»]/g, ' ')).split(/[\r\n,;!?]+|\.(?=\s|$)/);
   const active = clauses.filter(
     (phrase) =>
       subject.test(phrase) &&
+      // "Ask Jen to review the slides" names the reviewer, not the author.
+      (key === 'audit' ||
+        !/\b(?:audit|review|kiem dinh|ra soat|kiem tra doc lap)\b/.test(phrase) ||
+        /\b(?:phu trach|lo|lam|tao|dung|viet|soan|own|handle|take|make|build|create|prepare|writes?|compile)\b/.test(
+          phrase,
+        )) &&
       /\b(?:nho|giao|cho|de|phu trach|lo|lam|take|own|handle|assign|ask|let|have|writes?|viet|soan|compile|audit|review)\b/.test(
         phrase,
       ) &&
