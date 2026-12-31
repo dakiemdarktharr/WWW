@@ -600,7 +600,8 @@ export class Aegis {
       const expectedProof = await this.fileProof(task.worktree!, expectedFiles, true);
       const action = this.store
         .all<AegisAction>('aegisAction')
-        .find(
+        // Renewing a grant voids earlier approvals on-chain, so the newest one counts.
+        .findLast(
           (entry) =>
             entry.taskId === taskId &&
             entry.status === 'approved' &&
