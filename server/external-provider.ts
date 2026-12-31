@@ -14,6 +14,7 @@ import { portfolio, portfolioTool } from './portfolio.ts';
 import { providerFileTool, providerFileTools } from './provider-files.ts';
 import { projectSessionTool, readProjectSession } from './project-sessions.ts';
 import { reviewDigest } from './sade.ts';
+import { isExternalMember } from '../shared/providers.ts';
 
 const id = z.string().uuid();
 const empty = z.object({}).strict();
@@ -343,7 +344,9 @@ export class ExternalProviders {
         x.lastSeen &&
         Date.now() - Date.parse(x.lastSeen) < 45000,
     );
-    if (!other && this.host.store.get<Member>('member', c.memberId).status !== 'offline')
+    const member = this.host.store.get<Member>('member', c.memberId);
+    // A profile that now runs on this computer no longer depends on its old connection.
+    if (!other && isExternalMember(member) && member.status !== 'offline')
       this.host.store.updateMember(c.memberId, { status: 'offline', externalLastSeen: undefined });
   }
   private sweep() {
