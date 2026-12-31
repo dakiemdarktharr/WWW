@@ -15,7 +15,6 @@ import { api, isUnavailable, resetApiSession } from './api';
 import './portal-auth.css';
 import { PortalLanguage, usePortalLocale } from './PortalLocale';
 import PasswordRecovery from './PasswordRecovery';
-import { ensureAccountWallet } from './embedded-wallet';
 
 interface PortalAuthProps {
   mode: 'login' | 'signup' | 'account';
@@ -49,6 +48,10 @@ const isUser = (value: unknown): value is AuthUser =>
   ['id', 'name', 'email'].every(
     (key) => typeof (value as Record<string, unknown>)[key] === 'string',
   );
+
+// The wallet library is large and only needed once someone is signed in.
+export const prepareAccountWallet = async (accountId: string, accountEmail: string) =>
+  (await import('./embedded-wallet')).ensureAccountWallet(accountId, accountEmail);
 
 export default function PortalAuth({
   mode,
@@ -92,6 +95,18 @@ export default function PortalAuth({
     ? { duration: 0 }
     : { type: 'spring' as const, stiffness: 300, damping: 29 };
 
+  // An outage is worth a Retry. A browser that cannot keep a wallet is not: the person
+  // is signed in, and must still be able to connect the desktop or sign out.
+  async function prepareWallet(account: AuthUser) {
+    try {
+      await prepareAccountWallet(account.id, account.email);
+      return '';
+    } catch (cause) {
+      if (isUnavailable(cause)) throw cause;
+      return (cause as Error).message;
+    }
+  }
+
   function checkSession(signal: AbortSignal) {
     setLoading(true);
     setUnavailable(false);
@@ -100,12 +115,13 @@ export default function PortalAuth({
       .then(async (response) => {
         if (!response.ok) throw new Error('Authentication unavailable');
         const result = await response.json();
-        if (isUser(result?.user)) await ensureAccountWallet(result.user.id, result.user.email);
+        const walletError = isUser(result?.user) ? await prepareWallet(result.user) : '';
         if (alive.current && !signal.aborted) {
           setUser(isUser(result?.user) ? result.user : null);
+          setError(walletError);
           if (isUser(result?.user)) {
             onSignedIn?.(result.user);
-            if (!desktopRequested && mode !== 'account') closeRef.current();
+            if (!walletError && !desktopRequested && mode !== 'account') closeRef.current();
           }
         }
       })
@@ -293,8 +309,9 @@ export default function PortalAuth({
       if (!isUser(result.user))
         throw new Error(t('Chưa xác nhận được phiên đăng nhập. Hãy đăng nhập lại.'));
       resetApiSession();
+      let walletError = '';
       try {
-        await ensureAccountWallet(result.user.id, result.user.email);
+        walletError = await prepareWallet(result.user);
       } catch (cause) {
         // The account exists and is signed in. Retry must read it, not create it again.
         if (alive.current && isUnavailable(cause)) setUnavailable(true);
@@ -303,9 +320,9 @@ export default function PortalAuth({
       if (alive.current) {
         setPassword('');
         setUser(result.user);
-        setError('');
+        setError(walletError);
         onSignedIn?.(result.user);
-        if (!desktopRequested) closeRef.current();
+        if (!walletError && !desktopRequested) closeRef.current();
       }
     } catch (cause) {
       if (alive.current && !controller.current?.signal.aborted) setError(explain(cause));

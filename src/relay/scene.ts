@@ -122,6 +122,8 @@ export async function createRelayScene(
   options: RelayOptions,
   signal: AbortSignal,
 ): Promise<RelayScene> {
+  // Leaving while this module loads must not create a renderer that nobody disposes.
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
   const { root, host, stage, labels, onEvent, onLost } = options;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const renderer = new WebGLRenderer({
@@ -968,7 +970,10 @@ vec3 transformed = aCentre + (position - aCentre) * vec3(mix(0.86, 1.0, filled),
   function wake() {
     if (!disposed && !frame && !document.hidden) frame = requestAnimationFrame(tick);
   }
-  const scrolled = () => wake();
+  // A declaration, because dispose() can run before this line is reached.
+  function scrolled() {
+    wake();
+  }
   function looked(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     const base = root.getBoundingClientRect();

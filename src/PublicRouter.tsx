@@ -130,6 +130,8 @@ export default function PublicRouter() {
           return;
         }
         if (disposed) return;
+        // Back was pressed while this page loaded: the address bar has already moved on.
+        if (push && pending.current && !pending.current.push) return;
         if (push) history.pushState(null, '', url.pathname + url.search + url.hash);
         current.current = url.pathname + url.search;
         flushSync(() => setRoute(current.current));
