@@ -197,7 +197,16 @@ test('competition links open in the project browser and typing there is not over
   await expect(address).toHaveValue('https://other.example');
   await address.blur();
   await page.evaluate(
-    "window.announce({ ...window.site, url: 'https://contest.example.org/rules' })",
+    "window.announce((window.site = { ...window.site, url: 'https://contest.example.org/rules' }))",
   );
   await expect(address).toHaveValue('https://contest.example.org/rules');
+  // Coming back later keeps the page the person was on.
+  await page.getByRole('button', { name: 'Competition research', exact: true }).click();
+  await expect(address).toHaveCount(0);
+  await page.getByRole('button', { name: 'Browser', exact: true }).click();
+  await expect(address).toHaveValue('https://contest.example.org/rules');
+  await page.waitForTimeout(500);
+  assert.deepEqual(await page.evaluate('window.relayDesktop.browser.opened'), [
+    'https://contest.example.org/',
+  ]);
 });

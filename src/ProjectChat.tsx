@@ -314,6 +314,10 @@ export default function ProjectChat({
     setSource(event.currentTarget.href);
     setPanel('browser');
   };
+  // Opened later, the browser shows its own page again, not the last link.
+  useEffect(() => {
+    if (panel !== 'browser') setSource('');
+  }, [panel]);
   const openRoster = () => {
     setRoster([...memberIds]);
     setRosterOpen(true);

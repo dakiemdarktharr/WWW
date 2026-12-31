@@ -799,7 +799,7 @@ export function ExternalConnection({
         : projectControls}
       {(error || pollError) && (
         <p className="error-text" role="alert">
-          {error}
+          {error || pollError}
         </p>
       )}
 
