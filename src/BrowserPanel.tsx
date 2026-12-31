@@ -19,10 +19,12 @@ const emptyState: BrowserState = {
 export default function BrowserPanel({
   projectId,
   sessionId,
+  initialUrl,
   onClose,
 }: {
   projectId: string;
   sessionId?: string;
+  initialUrl?: string;
   onClose?: () => void;
 }) {
   const browser = window.relayDesktop?.browser;
@@ -32,6 +34,8 @@ export default function BrowserPanel({
   const [exchange, setExchange] = useState<BrowserExchange | null>(null);
   const [review, setReview] = useState<BrowserPage | null>(null);
   const [error, setError] = useState('');
+  const [pollError, setPollError] = useState('');
+  const typing = useRef(false);
   const [busy, setBusy] = useState(false);
   const [shared, setShared] = useState('');
 
@@ -45,7 +49,7 @@ export default function BrowserPanel({
     const update = (next: BrowserState) => {
       if (active) {
         setState(next);
-        if (next.url) setUrl(next.url);
+        if (next.url && !typing.current) setUrl(next.url);
       }
     };
     void browser
@@ -69,9 +73,11 @@ export default function BrowserPanel({
         const next = await api<BrowserExchange>(
           `/projects/${encodeURIComponent(projectId)}/browser?sessionId=${encodeURIComponent(sessionId)}`,
         );
-        if (active) setExchange(next);
+        if (!active) return;
+        setExchange(next);
+        setPollError('');
       } catch (cause) {
-        if (active) setError((cause as Error).message);
+        if (active) setPollError((cause as Error).message);
       }
     };
     void refresh();
@@ -138,8 +144,15 @@ export default function BrowserPanel({
     };
   }, [browser, state.active, review]);
 
+  useEffect(() => {
+    if (!initialUrl) return;
+    setUrl(initialUrl);
+    void open(initialUrl);
+  }, [initialUrl]);
+
   async function open(value: string) {
     if (!browser || !viewport.current) return;
+    typing.current = false;
     setError('');
     setShared('');
     setReview(null);
@@ -281,15 +294,21 @@ export default function BrowserPanel({
           aria-label="Địa chỉ website"
           placeholder="https://…"
           value={url}
-          onChange={(event) => setUrl(event.target.value)}
+          onChange={(event) => {
+            typing.current = true;
+            setUrl(event.target.value);
+          }}
+          onBlur={() => {
+            typing.current = false;
+          }}
         />
         <button type="submit" disabled={!url.trim()} aria-label="Mở website">
           <ArrowRight size={15} />
         </button>
       </form>
-      {(error || state.error) && (
+      {(error || pollError || state.error) && (
         <p className="project-browser-error" role="alert">
-          {error || state.error}
+          {error || pollError || state.error}
         </p>
       )}
       <div className="project-browser-viewport" ref={viewport}>

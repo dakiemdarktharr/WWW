@@ -123,7 +123,8 @@ function ConsentForm() {
       controller.abort();
       window.removeEventListener('relay-auth-expired', signedOut);
     };
-  }, [reload, vi]);
+    // Switching the language must not reload the request or reset the chosen connection.
+  }, [reload]);
 
   async function decide(allow: boolean) {
     if (

@@ -210,6 +210,14 @@ test('strict session, sender and owner schemas reject identity or scope injectio
     400,
   );
   assert.equal(f.store.members()[0].owner, undefined);
+  const owner = { login: 'owner', name: 'Owner', email: 'owner@example.test' };
+  const save = (body: object) => f.request('PATCH', `/api/members/${member.id}`, body);
+  assert.equal((await save({ owner })).statusCode, 200);
+  assert.equal((await save({ maxSessions: 3 })).statusCode, 200);
+  assert.deepEqual(f.store.get<any>('member', member.id).owner, owner);
+  assert.equal((await save({ owner: null })).statusCode, 200);
+  assert.equal(f.store.get<any>('member', member.id).owner, undefined);
+  assert.equal(f.store.get<any>('member', member.id).maxSessions, 3);
 });
 
 test('authenticated MESH messages bind the human role and request claims are one-owner and idempotent', async (t) => {

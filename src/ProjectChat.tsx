@@ -1,6 +1,6 @@
 import { isExternalProvider } from '../shared/providers';
 import { isSadeDeckRequest } from '../shared/sade-deck';
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -74,6 +74,7 @@ export default function ProjectChat({
   makeDeck,
 }: FoundationProps) {
   const [panel, setPanel] = useState<Context>(null);
+  const [source, setSource] = useState('');
   const [content, setContent] = useState('');
   const [search, setSearch] = useState('');
   const [limit, setLimit] = useState(80);
@@ -295,6 +296,13 @@ export default function ProjectChat({
       setModelSaving(false);
     }
   }
+  // The desktop app opens competition sites in the project browser, not the system browser.
+  const openSource = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!window.relayDesktop?.browser) return;
+    event.preventDefault();
+    setSource(event.currentTarget.href);
+    setPanel('browser');
+  };
   const openRoster = () => {
     setRoster([...memberIds]);
     setRosterOpen(true);
@@ -949,6 +957,7 @@ export default function ProjectChat({
             <BrowserPanel
               projectId={project.id}
               sessionId={session?.id}
+              initialUrl={source}
               onClose={() => setPanel('sessions')}
             />
           )}
@@ -966,7 +975,7 @@ export default function ProjectChat({
                   Browser
                 </button>
               </div>
-              <a href={dossier.url} target="_blank" rel="noreferrer">
+              <a href={dossier.url} target="_blank" rel="noreferrer" onClick={openSource}>
                 {new URL(dossier.url).hostname}
               </a>
               <strong>
@@ -995,7 +1004,12 @@ export default function ProjectChat({
                     </div>
                     {note && <p>{note.finding}</p>}
                     {note?.sourceUrl && (
-                      <a href={note.sourceUrl} target="_blank" rel="noreferrer">
+                      <a
+                        href={note.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={openSource}
+                      >
                         Source ↗
                       </a>
                     )}

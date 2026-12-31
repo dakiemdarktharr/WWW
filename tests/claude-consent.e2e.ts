@@ -16,6 +16,7 @@ try {
   );
   let decisions = 0;
   let rejectDecision = false;
+  let extraGrants: object[] = [];
   await context.route('https://consent.test/**', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/auth/get-session')
@@ -44,6 +45,7 @@ try {
               deviceName: 'Test desktop',
               expiresAt: '2026-12-22T00:00:00Z',
             },
+            ...extraGrants,
           ],
         },
       });
@@ -85,6 +87,22 @@ try {
   await expect(page.getByRole('alert')).toContainText('expired');
   await expect(page.getByRole('button', { name: 'Link account', exact: true })).toHaveCount(0);
   assert.equal(decisions, 1);
+  // Switching the language keeps the connection that the person chose.
+  extraGrants = [
+    {
+      kind: 'account',
+      connectionId: 'second-connection',
+      memberId: 'second-member',
+      memberName: 'Vega',
+      deviceName: 'Second desktop',
+      expiresAt: '2026-12-22T00:00:00Z',
+    },
+  ];
+  await page.reload();
+  const vega = page.getByRole('radio', { name: /Vega/ });
+  await vega.check();
+  await page.getByRole('button', { name: 'Chuyển sang Tiếng Việt', exact: true }).click();
+  await expect(vega).toBeChecked();
   console.log('Consent countdown, expiry recovery, and server rejection passed.');
 } finally {
   await browser.close();
