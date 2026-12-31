@@ -38,7 +38,9 @@ const auth = await createCloudIdentity({
   bootstrapPassword: password,
 });
 const app = await buildApp(workspace, { cloud: { origin, gatewaySecret, auth } });
-const browser = await chromium.launch();
+// Software-rendered WebGL can block sign-in past its timeout on a busy machine.
+// The homepage falls back to a still image; portal E2E covers the 3D scene.
+const browser = await chromium.launch({ args: ['--disable-3d-apis'] });
 const errors: string[] = [],
   forbidden: string[] = [];
 const profileCommands: { action: string; profileId?: string }[] = [];
@@ -125,10 +127,16 @@ async function device() {
 async function login(context: BrowserContext) {
   const page = await context.newPage();
   await page.goto(`${origin}/?login`);
-  await page.getByRole('button', { name: 'Chủ workspace cũ', exact: true }).click();
-  await page.getByLabel('Mật khẩu chủ workspace').fill(password);
-  await page.getByRole('dialog').getByRole('button', { name: 'Đăng nhập', exact: true }).click();
-  await page.getByLabel('Mã từ app desktop', { exact: true }).waitFor();
+  // The portal opens in English until the visitor chooses Vietnamese.
+  const dialog = page.getByRole('dialog', { name: 'Log in', exact: true });
+  await dialog.getByRole('button', { name: 'Existing workspace owner', exact: true }).click();
+  const ownerDialog = page.getByRole('dialog', { name: 'Existing workspace owner', exact: true });
+  await ownerDialog.getByLabel('Workspace owner password', { exact: true }).fill(password);
+  await ownerDialog.getByRole('button', { name: 'Log in', exact: true }).click();
+  // Web sign-in returns to the homepage. Only an activation link asks for a desktop code.
+  await page.getByRole('button', { name: 'Account Workspace owner', exact: true }).waitFor();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page).toHaveURL(`${origin}/`);
   assert.equal(await page.getByRole('navigation', { name: 'Main navigation' }).count(), 0);
   // Only this test installs the native capability; production web has no preload.
   // Actual Electron and PKCE consent are covered separately by desktop/portal E2E.
@@ -160,6 +168,8 @@ async function login(context: BrowserContext) {
     };
   `);
   await page.goto(`${origin}/#mesh`);
+  // Only the hash changed, so reload for the preload fixture to run.
+  await page.reload();
   try {
     await page.getByRole('navigation', { name: 'Main navigation' }).waitFor();
   } catch (cause) {
