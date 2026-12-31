@@ -8,6 +8,7 @@ const cwd = '/vercel/sandbox/relay';
 let boot: Promise<{ origin: string; secret: string }> | null = null;
 let cached: { origin: string; secret: string; checked: number; revision: string } | null = null;
 let payloadRevision: Promise<string> | null = null;
+let upgradeRetryAt = 0;
 const revisionForBuild = async () => {
   const payload = await (payloadRevision ||= readFile(
     path.join(process.cwd(), '.cloud', 'revision'),
@@ -84,17 +85,18 @@ function configuration() {
   return { gatewaySecret, authSecret, password, publicOrigin };
 }
 
-async function healthy(origin: string, secret: string, revision: string) {
+async function coordinatorHealth(
+  origin: string,
+  secret: string,
+): Promise<{ revision?: string | null } | null> {
   try {
     const response = await fetch(`${origin}/api/cloud/health`, {
       headers: { 'X-Relay-Gateway': secret },
       signal: AbortSignal.timeout(4000),
     });
-    if (!response.ok) return false;
-    const state = await response.json();
-    return state.revision === revision;
+    return response.ok ? await response.json() : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -136,7 +138,10 @@ export async function cloudRunner(wake = true) {
     const sandbox = await Sandbox.get({ name, resume: false });
     if (sandbox.status !== 'running') return null;
     const origin = sandbox.domain(4317);
-    if (!(await healthy(origin, config.gatewaySecret, revision))) return null;
+    // null means asleep, and paired machines stop their work on it. A coordinator that
+    // is slow, restarting or still on the previous build is not asleep.
+    if (!(await coordinatorHealth(origin, config.gatewaySecret)))
+      throw new Error('The running coordinator did not answer its health check.');
     cached = { origin, secret: config.gatewaySecret, checked: Date.now(), revision };
     return cached;
   }
@@ -156,10 +161,10 @@ async function start() {
   // missing: that could silently replace the user's history and account homes.
   const sandbox = await Sandbox.get({ name, resume: true });
   const origin = sandbox.domain(4317);
-  if (await healthy(origin, config.gatewaySecret, revision)) {
-    cached = { origin, secret: config.gatewaySecret, checked: Date.now(), revision };
-    return cached;
-  }
+  const serve = () =>
+    (cached = { origin, secret: config.gatewaySecret, checked: Date.now(), revision });
+  const running = await coordinatorHealth(origin, config.gatewaySecret);
+  if (running?.revision === revision || (running && Date.now() < upgradeRetryAt)) return serve();
   const payload = await readFile(path.join(process.cwd(), '.cloud', 'runner.tar.gz'));
   const archiveHash = createHash('sha256').update(payload).digest('hex');
   if (cloudRuntimeRevision(archiveHash) !== revision)
@@ -251,7 +256,7 @@ for(let attempt=0;attempt<60;attempt++) {
 throw Error('Replacement coordinator did not become ready; no forced termination was attempted.');
 RELAY_HEALTH
 `;
-  await sandbox.runCommand({
+  const upgrade = await sandbox.runCommand({
     cmd: 'bash',
     args: ['-c', script],
     cwd,
@@ -270,10 +275,19 @@ RELAY_HEALTH
       RELAY_REVISION: revision,
     },
   });
+  let refused = false;
+  void upgrade.wait().then(
+    (result) => (refused = result.exitCode !== 0),
+    () => {},
+  );
   for (let attempt = 0; attempt < 60; attempt++) {
-    if (await healthy(origin, config.gatewaySecret, revision)) {
-      cached = { origin, secret: config.gatewaySecret, checked: Date.now(), revision };
-      return cached;
+    const state = await coordinatorHealth(origin, config.gatewaySecret);
+    if (state?.revision === revision) return serve();
+    // The previous build refuses to stop while it runs work. Keep using it, so that work
+    // can still be watched, approved or stopped, and offer the upgrade again later.
+    if (state && refused) {
+      upgradeRetryAt = Date.now() + 60_000;
+      return serve();
     }
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
