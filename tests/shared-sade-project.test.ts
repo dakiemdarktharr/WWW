@@ -11,7 +11,11 @@ import type { SharedSadeRun } from '../shared/collaboration.ts';
 import type { SharedDelivery, SharedFinish, SharedSadeCloudOffer } from '../server/group-sade.ts';
 import type { CodexSession, ProviderId } from '../shared/types.ts';
 import type { SadeProjectContext } from '../shared/sade-project.ts';
-import { projectStatusQuestion, requestedSadeProject } from '../server/shared-sade-project.ts';
+import {
+  namedProjectHarnesses,
+  projectStatusQuestion,
+  requestedSadeProject,
+} from '../server/shared-sade-project.ts';
 import {
   settleHostedSade,
   usesHostedSade,
@@ -214,6 +218,61 @@ test('status questions and clear holds stay outside project starts', () => {
     requestedSadeProject('@Sade defer building the sales dashboard until the counts are checked.'),
     undefined,
   );
+});
+
+test('requests for work are not answered as status questions', () => {
+  for (const message of [
+    'Status codes in src/api.ts are wrong, Alex fix them',
+    'Status badge is misaligned on the orders page, please fix it',
+    'Cập nhật dự án sang Node 24 nhé',
+    'Tiến độ hiển thị sai trên thanh progress, sửa giúp mình',
+  ])
+    assert.equal(projectStatusQuestion(message), false, message);
+  for (const message of [
+    'Status?',
+    '@Sade status update please',
+    'Any status on the storefront?',
+    'Project status so far',
+    'Tiến độ sửa lỗi đến đâu rồi',
+    'Tiến độ thế nào, có gì sai không?',
+    'Cập nhật giúp mình tiến độ nhé',
+    'Cập nhật dự án nhé',
+    'Dự án tới đâu rồi?',
+    'What is the status of the slides?',
+    'How is the project going?',
+  ])
+    assert.equal(projectStatusQuestion(message), true, message);
+});
+
+test('a website becomes a shop only when it sells something', () => {
+  for (const message of [
+    'Build a website for our robotics club',
+    'Write a landing page for our open-source library docs',
+    'Add dark mode to the site for mobile users, please write tests',
+  ])
+    assert.equal(requestedSadeProject(message), undefined, message);
+  for (const message of [
+    'Build a website for our tea shop',
+    'Create a landing page to sell candles',
+    'Make a site for customers to browse products and send orders',
+  ])
+    assert.equal(requestedSadeProject(message), 'storefront', message);
+});
+
+test('naming a reviewer does not also make them the author', () => {
+  const f = fixture();
+  try {
+    const { group } = f.command(0, { action: 'read' });
+    const named = (key: string, content: string) =>
+      namedProjectHarnesses(key, content, group)?.map(({ name }) => name);
+    const review = 'Viết paper và slides về chợ cũ. Nhờ Jen review paper và slides';
+    assert.equal(named('slides', review), undefined);
+    assert.deepEqual(named('audit', review), ['Jen']);
+    assert.deepEqual(named('slides', 'Nhờ Jen làm slides'), ['Jen']);
+    assert.deepEqual(named('catalogue', 'Giao products.json cho Jen.'), ['Jen']);
+  } finally {
+    f.close();
+  }
 });
 
 test('English directives to lead or oversee a project route as project work', () => {

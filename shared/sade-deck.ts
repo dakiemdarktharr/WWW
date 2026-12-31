@@ -48,6 +48,14 @@ export function isSadeDeckRequest(input: string) {
     .toLowerCase()
     .replace(/[“"][^”"]*[”"]/g, '')
     .replace(/https?:\/\/\S+/g, '');
+  // A "slide" can also be part of a website: a slide-over panel, a slide animation, Slides.tsx.
+  if (
+    !/\b(?:pptx?|power\s*point|deck|presentation|trinh chieu|thuyet trinh)\b/.test(text) &&
+    /\bslides?[- ]?(?:over|in|out|transitions?|animations?|carousel|panel|component|menu|drawer|toggle)\b|\b(?:component|carousel|animation|hieu ung) slides?\b|\.(?:[jt]sx?|css|html|vue|svelte)\b/.test(
+      text,
+    )
+  )
+    return false;
   return (
     /\b(?:pptx?|power\s*point|(?:pitch |slide )?deck|slides?|bo (?:slide|trinh chieu)|bai thuyet trinh)\b/.test(
       text,

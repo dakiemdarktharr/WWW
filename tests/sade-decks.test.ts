@@ -15,6 +15,8 @@ test('PowerPoint intent allows direct creation and leaves deferrals and papers t
     '@Sade soạn bộ slide cho buổi họp tuần tới',
     'Put together a pitch deck for our campus cafe',
     'Give me a PowerPoint on fieldwork safety',
+    'Create slides on React component design',
+    'Make a PowerPoint about the slide animation in src/Carousel.tsx',
     'Tạo file ppt giới thiệu bài nghiên cứu này',
     'tôi cần một ppt thuyết trình chi tiết về 3 lần chống quân mông nguyên',
   ])
@@ -26,6 +28,12 @@ test('PowerPoint intent allows direct creation and leaves deferrals and papers t
     'Please archive the current PowerPoint',
     'Mình chưa cần một PPT cho buổi báo cáo này',
     'Tôi cần xem PPT cũ trong nhóm ở đâu?',
+    'Make the slide transition in src/Carousel.tsx faster',
+    'Create a slide-over panel for the settings page',
+    'I need to fix the slide animation on the home page',
+    'Build the slides carousel component',
+    'Tạo component slide cho trang chủ',
+    'Viết test cho slide carousel',
   ])
     assert.equal(isSadeDeckRequest(message), false, message);
 });
