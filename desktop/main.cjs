@@ -961,6 +961,10 @@ async function sharedSadeLoop(generation, owner) {
   let supportsPairedTestOnly = false;
   let supportsProjectOrchestration = false;
   const readCapabilities = ({ response, body }) => {
+    // An outage says nothing about the coordinator. Forgetting its features here would leave
+    // them out of the next poll, and that stops running project work. A 400 is different: an
+    // older coordinator may not know a field we sent.
+    if (!response.ok && response.status !== 400) return;
     supportsReviewRevision = response.ok && body.supportsReviewRevision === true;
     supportsRosterLookup = response.ok && body.supportsRosterLookup === true;
     supportsReviewedRevisionFiles = response.ok && body.supportsReviewedRevisionFiles === true;
