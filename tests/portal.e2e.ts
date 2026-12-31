@@ -681,17 +681,16 @@ try {
   await dialog.getByLabel('Email', { exact: true }).waitFor();
   await accountPage.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(
-    accountPage.getByRole('link', { name: 'Tải Kivuno cho Windows' }).first(),
-  ).toHaveAttribute('href', '/downloads/Kivuno-Setup.exe');
-  await expect(accountPage.getByRole('link', { name: 'Tải Kivuno cho Linux' })).toHaveAttribute(
-    'href',
-    '/downloads/Kivuno.AppImage',
-  );
-  await expect(accountPage.getByRole('link', { name: 'Tải Kivuno cho macOS' })).toHaveAttribute(
-    'href',
-    '/downloads/Kivuno-macOS-arm64.dmg',
-  );
+  // The visitor's own system also gets the main button, so its link appears twice.
+  for (const [platform, href] of [
+    ['Windows', '/downloads/Kivuno-Setup.exe'],
+    ['Linux', '/downloads/Kivuno.AppImage'],
+    ['macOS', '/downloads/Kivuno-macOS-arm64.dmg'],
+  ]) {
+    const links = accountPage.getByRole('link', { name: `Tải Kivuno cho ${platform}` });
+    await expect(links.first()).toBeVisible();
+    for (const link of await links.all()) await expect(link).toHaveAttribute('href', href);
+  }
   await accountPage.locator('.kv-nav-download').click();
   const macDownloads = accountPage.getByRole('dialog', { name: 'Tải Kivuno' });
   await expect(macDownloads.getByRole('link', { name: 'Tải Kivuno cho macOS' })).toContainText(
