@@ -540,3 +540,52 @@ test('coordinator closes an open SSE connection without hanging shutdown', async
     await f.close();
   }
 });
+
+test('an unusual spelling of an API address never skips the session and desktop checks', async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const host = { host: '127.0.0.1:4317' };
+  const spellings = ['/%61pi', '/api%2F..%2Fapi', '/ap%69', 'http://127.0.0.1:4317/api'];
+  for (const prefix of spellings)
+    assert.notEqual(
+      (await f.app.inject({ method: 'GET', url: `${prefix}/state`, headers: host })).statusCode,
+      200,
+      prefix,
+    );
+  const project = f.store.put('project', {
+    id: randomUUID(),
+    name: 'Guarded',
+    path: f.dir,
+    goal: 'before',
+    createdAt: new Date().toISOString(),
+  });
+  await f.app.inject({
+    method: 'PATCH',
+    url: `/%61pi/projects/${project.id}`,
+    headers: { ...host, 'content-type': 'application/json' },
+    payload: '{"goal":"after"}',
+  });
+  assert.equal(f.store.get<{ goal: string }>('project', project.id).goal, 'before');
+
+  const desktopSecret = 's'.repeat(64);
+  const desktop = await buildApp(f.workspace, { port: 4317, desktopSecret, desktopLocked: true });
+  t.after(() => desktop.close());
+  const headers = { ...host, 'x-relay-desktop': desktopSecret, 'content-type': 'application/json' };
+  assert.notEqual(
+    (await desktop.inject({ method: 'GET', url: '/%61pi/state', headers })).statusCode,
+    200,
+    'A locked desktop stays locked.',
+  );
+  assert.notEqual(
+    (
+      await desktop.inject({
+        method: 'POST',
+        url: '/%61pi/desktop/profile-locks',
+        headers,
+        payload: '{"lockedIds":[]}',
+      })
+    ).statusCode,
+    200,
+    'Only the desktop host can change plan locks.',
+  );
+});
