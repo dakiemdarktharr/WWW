@@ -471,6 +471,33 @@ test('a completed writing turn retains ownership through review and user follow-
   assert.equal(f.workspace.sessions.get(session.id).status, 'running');
 });
 
+test('a new session event reads only its own session and keeps the newest 500', async (t) => {
+  const f = await fixture(t);
+  const busy = await f.create('Busy', ['busy'], true);
+  const others = await Promise.all([1, 2, 3].map((n) => f.create(`Other ${n}`, [`o${n}`], true)));
+  f.store.transaction(() => {
+    for (let index = 0; index < 500; index++)
+      for (const session of [busy, ...others])
+        f.workspace.store.put('sessionEvent', {
+          id: randomUUID(),
+          sessionId: session.id,
+          kind: 'agent',
+          text: `Message ${index}`,
+          createdAt: new Date().toISOString(),
+        });
+  });
+  const parse = t.mock.method(JSON, 'parse');
+  f.workspace.sessions.event(busy.id, 'system', 'Newest');
+  const parsed = parse.mock.callCount();
+  parse.mock.restore();
+  assert.ok(parsed < 100, `One event read ${parsed} records.`);
+  const events = f.workspace.sessions.events(busy.id);
+  assert.equal(events.length, 500);
+  assert.equal(events[0].text, 'Message 1');
+  assert.equal(events.at(-1)?.text, 'Newest');
+  for (const other of others) assert.equal(f.workspace.sessions.events(other.id).length, 500);
+});
+
 test('pause confirms process termination and retains task ownership until explicit stop', async (t) => {
   const f = await fixture(t),
     session = await f.create('Pause work', ['src']);
