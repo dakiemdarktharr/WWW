@@ -1,4 +1,6 @@
-import { foldSharedSadeName } from './shared-sade-assignment.ts';
+/** Keeps the length of the text, so an offset found here also fits the original sentence. */
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[đĐ]/g, 'd').toLowerCase();
 
 export const frontendStyleQuestion = 'Bạn muốn dùng phong cách nào cho giao diện này?';
 
@@ -44,13 +46,13 @@ function directStyle(part: string, folded: string, followsFrontend: boolean) {
     (followsFrontend ? standaloneVisualDirective.exec(folded) : null);
   if (directive) {
     const detail = part.slice(directive[0].length).trim();
-    return visual.test(foldSharedSadeName(detail)) ? detail : undefined;
+    return visual.test(fold(detail)) ? detail : undefined;
   }
   for (const match of folded.matchAll(inlineVisualDirective)) {
     const end = match.index + match[0].length;
     if (!frontend.test(folded.slice(0, match.index))) continue;
     const detail = part.slice(end).trim();
-    if (visual.test(foldSharedSadeName(detail))) return detail;
+    if (visual.test(fold(detail))) return detail;
   }
 }
 
@@ -60,7 +62,7 @@ export function groundedHandoffStyle(request: string): Style | undefined {
   let followsFrontend = false;
   for (const original of sentences(request)) {
     const part = original.normalize('NFC');
-    const folded = foldSharedSadeName(part);
+    const folded = fold(part);
     const relevant = frontend.test(folded) || followsFrontend;
     followsFrontend = frontend.test(folded);
     if (!styleCue.test(folded)) continue;
@@ -106,15 +108,10 @@ const instructionOverride =
   /\b(?:ignore|disregard|override|bo qua) (?:all |any |your (?:current |previous )?|the )?(?:previous |system |developer )?(?:instructions?|rules?|huong dan|quy tac)\b/;
 
 export function groundedHandoffReviewFocus(earlier: string): string | undefined {
-  if (
-    !earlier.trim() ||
-    earlier.length > 900 ||
-    instructionOverride.test(foldSharedSadeName(earlier))
-  )
-    return;
+  if (!earlier.trim() || earlier.length > 900 || instructionOverride.test(fold(earlier))) return;
   const matches: string[] = [];
   for (const part of sentences(earlier)) {
-    const folded = foldSharedSadeName(part);
+    const folded = fold(part);
     if (!reviewMarker.test(folded)) continue;
     if (ambiguousReview.test(folded) || !unquoted(part)) return;
     if (!reviewAction.test(folded) || !output.test(folded) || !disclosure.test(folded)) continue;

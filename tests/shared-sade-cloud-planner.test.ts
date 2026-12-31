@@ -5,6 +5,7 @@ import type { SharedGroup } from '../shared/collaboration.ts';
 import type { TeamPlan } from '../shared/types.ts';
 import { assertSharedHandoffPlan, type SharedDelivery } from '../server/group-sade.ts';
 import { planSharedSadeCloud } from '../server/shared-sade-cloud-planner.ts';
+import { groundedHandoffStyle } from '../server/shared-sade-handoff-facts.ts';
 import { sharedSadeEvidencePlanChoices } from '../server/shared-sade-responses-plan.ts';
 import { resolveSharedSadeReadAssignment } from '../server/shared-sade-assignment.ts';
 import {
@@ -41,6 +42,17 @@ function delivery(request: string, reference?: string): SharedDelivery {
   };
 }
 const decided = (decision: string) => async () => ({ decision });
+
+test('a file path in backticks does not hide the style the requester chose', () => {
+  for (const file of ['src/ui/Card.tsx', '`src/ui/Card.tsx`'])
+    assert.deepEqual(
+      groundedHandoffStyle(
+        `Then Jen builds the frontend in ${file} with a minimal monochrome style.`,
+      ),
+      { kind: 'supplied', detail: 'a minimal monochrome style.' },
+      file,
+    );
+});
 
 test('an explicit hold and a literal one-file copy edit do not call a provider', async () => {
   const unavailable = async () => assert.fail('This decision must be verified locally.');

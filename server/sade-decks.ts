@@ -211,7 +211,7 @@ export class SadeDecks {
         return { accepted: true };
       }
       if (action.action === 'start') {
-        const prompt = redact(action.prompt);
+        const prompt = redact(action.prompt).slice(0, 3000);
         if (deck && deck.prompt !== prompt)
           throw new DomainError('This request was already submitted.', 409);
         if (!deck) {

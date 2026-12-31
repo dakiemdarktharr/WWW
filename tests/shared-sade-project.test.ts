@@ -250,6 +250,21 @@ test('an explicit request to ask before work survives the local planner fallback
   }
 });
 
+test('hiding a secret never makes a request longer than the desktop accepts', () => {
+  const f = fixture();
+  try {
+    const request = 'Check the README wording. '.padEnd(7989, 'x') + ' password=x';
+    assert.equal(request.length, 8000);
+    f.start(request);
+    const delivery = f.poll(0).delivery;
+    assert.ok(delivery);
+    assert.ok(delivery.request.length <= 8000, `${delivery.request.length} characters`);
+    assert.doesNotMatch(delivery.request, /password=x/);
+  } finally {
+    f.close();
+  }
+});
+
 test('a project does not run under legacy grants with no permission to share session and deliverables', () => {
   const f = fixture(true);
   try {
@@ -673,6 +688,7 @@ test('different desktop workers resume the same session after clarification and 
     memberId: string;
   }[] = [];
   let group: ReturnType<typeof fixture> | undefined;
+  const machines: { store: Store; id: string }[] = [];
   t.after(async () => {
     await Promise.all(
       desktops.map(async ({ workspace, store }) => {
@@ -731,6 +747,25 @@ test('different desktop workers resume the same session after clarification and 
     workspace.refresh = async () => store.get('member', member.id);
     desktops.push({ workspace, store, peer, repo, projectId, memberId: member.id });
   }
+  for (const { workspace, store, projectId } of desktops.slice(1, 3)) {
+    const node = workspace.runners.add('Optional paired machine', 'computer', projectId);
+    machines.push({ store, id: node.id });
+    await workspace.runners.exchange(node.id, {
+      epoch: workspace.runners.epoch,
+      version: 'controlled',
+      ready: true,
+      busy: false,
+      events: [],
+      execution: {
+        id: randomUUID(),
+        projectId,
+        fullAccess: true,
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        platform: process.platform,
+        arch: process.arch,
+      },
+    });
+  }
   const f = (group = fixture(false, { key, memberIds: desktops.map(({ memberId }) => memberId) }));
   for (const [index, { workspace, memberId, projectId }] of desktops.entries())
     await workspace.sharedSade.execute({
@@ -742,6 +777,13 @@ test('different desktop workers resume the same session after clarification and 
       turns: 10,
       allowWrites: index === 1 || index === 2,
       projectOrchestration: true,
+      ...(index === 1 || index === 2 ? { machineId: machines[index - 1].id } : {}),
+    });
+  // Project work may use these machines but does not need them, so it continues without them.
+  for (const { store, id } of machines)
+    store.put('runner', {
+      ...store.get<{ id: string }>('runner', id),
+      lastSeen: new Date(0).toISOString(),
     });
 
   type Snapshot = {
@@ -914,7 +956,8 @@ test('different desktop workers resume the same session after clarification and 
       await call(layout, 'relay_project_report', {
         kind: 'handoff',
         to: 'dashboard',
-        text: 'Use one net revenue card and a day filter for the reviewed prototype.',
+        // Hiding this value makes the note longer than the limit of 1,200 characters.
+        text: 'Use one net revenue card. '.padEnd(1185, '.') + ' password=x',
       })
     ).success,
     true,

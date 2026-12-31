@@ -675,7 +675,11 @@ export class SharedSadeWorker {
     const id = randomUUID();
     this.host.store.put('sharedSadeLocalReceipt', {
       ...receipt,
-      projectNotes: [...(receipt.projectNotes ?? []), { ...note, id, text: redact(note.text) }],
+      projectNotes: [
+        ...(receipt.projectNotes ?? []),
+        // The coordinator rejects the whole poll if one note is too long.
+        { ...note, id, text: redact(note.text).slice(0, 1200) },
+      ],
     });
     return { accepted: true, id };
   }
@@ -1930,8 +1934,13 @@ export class SharedSadeWorker {
         machine = current;
     }
     if (!required && delivery.project?.outputs.length && grant.allowWrites && grant.machine) {
-      const current = this.pairedMachine(project.id, grant.machine.nodeId);
-      if (current.grantId === grant.machine.grantId) machine = current;
+      // This task may use the paired machine but does not need it.
+      try {
+        const current = this.pairedMachine(project.id, grant.machine.nodeId);
+        if (current.grantId === grant.machine.grantId) machine = current;
+      } catch {
+        // The machine is offline or its permission ended. Work on this computer instead.
+      }
     }
     if (
       (write && !grant.allowWrites) ||
