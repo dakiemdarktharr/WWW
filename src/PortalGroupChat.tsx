@@ -92,6 +92,7 @@ export default function PortalGroupChat() {
   const transcript = useRef<HTMLDivElement>(null);
   const transcriptContent = useRef<HTMLDivElement>(null);
   const followingRef = useRef(true);
+  const lastScroll = useRef({ scrollTop: 0, scrollHeight: 0 });
   const messageId = useRef(0);
   const reducedWasApplied = useRef(false);
   const finished = progress >= conversation.length;
@@ -107,6 +108,7 @@ export default function PortalGroupChat() {
     if (!followingRef.current || !element) return;
     if (element.scrollHeight - element.scrollTop - element.clientHeight > 1)
       element.scrollTo({ top: element.scrollHeight, behavior: 'instant' });
+    lastScroll.current = { scrollTop: element.scrollTop, scrollHeight: element.scrollHeight };
   }
 
   useEffect(() => {
@@ -263,8 +265,14 @@ export default function PortalGroupChat() {
               aria-label={copy('Cuộc trò chuyện mô phỏng', 'Demo conversation')}
               tabIndex={0}
               onScroll={(event) => {
-                const element = event.currentTarget;
-                follow(element.scrollHeight - element.scrollTop - element.clientHeight < 65);
+                const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+                const last = lastScroll.current;
+                lastScroll.current = { scrollTop, scrollHeight };
+                if (scrollHeight - scrollTop - clientHeight < 65) follow(true);
+                // A late event from our own scrolling can arrive after a new message made
+                // the transcript taller. Only an upward scroll means someone is reading back.
+                else if (scrollHeight <= last.scrollHeight && scrollTop < last.scrollTop)
+                  follow(false);
               }}
             >
               <div ref={transcriptContent}>

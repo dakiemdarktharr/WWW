@@ -353,6 +353,23 @@ try {
     chat.locator('[data-demo-message="goal-1"], [data-demo-message="goal-0"]').first(),
   ).toBeVisible({ timeout: 30000 });
   await chat.getByRole('button', { name: 'Pause demo' }).click();
+  // On a slow device a scroll event can arrive after a new message made the transcript
+  // taller. That is not the visitor scrolling back, so the demo keeps following.
+  const demoLog = chat.getByRole('log', { name: 'Demo conversation' });
+  const latest = chat.getByRole('button', { name: 'Latest messages' });
+  await demoLog.evaluate(async (log) => {
+    const content = log.firstElementChild as HTMLElement;
+    log.scrollTop -= 20;
+    content.style.paddingBottom = '200px';
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    content.style.paddingBottom = '';
+  });
+  await expect(latest).toHaveCount(0);
+  await demoLog.hover();
+  await page.mouse.wheel(0, -200);
+  await expect(latest).toBeVisible();
+  await latest.click();
+  await expect(latest).toHaveCount(0);
   const pausedCount = await demoMessages.count();
   await page.waitForTimeout(3300);
   await expect(demoMessages).toHaveCount(pausedCount);
