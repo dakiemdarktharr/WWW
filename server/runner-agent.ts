@@ -396,7 +396,9 @@ export async function runMachine(config: RunnerConfig) {
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  if (process.send)
+  if (process.send) {
+    // No desktop app is left to stop this machine, so it must not keep taking work.
+    process.on('disconnect', stop);
     process.on('message', (message) => {
       if (
         message &&
@@ -406,6 +408,7 @@ export async function runMachine(config: RunnerConfig) {
       )
         stop();
     });
+  }
   try {
     while (!stopping) {
       let delay = 1500;

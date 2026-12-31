@@ -75,7 +75,9 @@ const shutdown = async () => {
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-if (process.send)
+if (process.send) {
+  // The desktop app was force quit or crashed. Without this, the workspace stays locked.
+  process.on('disconnect', shutdown);
   process.on('message', (message) => {
     if (
       message &&
@@ -85,6 +87,7 @@ if (process.send)
     )
       void shutdown();
   });
+}
 try {
   await app.listen({ host: cloud && !localCloudDemo ? '0.0.0.0' : '127.0.0.1', port });
   console.log(
