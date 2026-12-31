@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, realpath } from 'node:fs/promises';
+import { lstat, mkdtemp, mkdir, readdir, rm, realpath, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -206,4 +206,28 @@ test('unknown provider quota stays unknown, cannot run automatically, and consum
     () => nativeProviderClient({ ...member, managedRuntime: false }, 'C:/unused', 'C:/unused'),
     /external MESH/,
   );
+});
+
+test('short Windows names cannot open private files', async (t) => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'kivuno-provider-'));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  await mkdir(path.join(cwd, '.git', 'hooks'), { recursive: true });
+  await writeFile(path.join(cwd, '.env'), 'SYNTHETIC=1');
+  await writeFile(path.join(cwd, '.git', 'config'), 'synthetic');
+  await writeFile(path.join(cwd, 'long public name.txt'), 'public');
+  // Some Windows drives do not create short names.
+  if (!(await lstat(path.join(cwd, 'ENV~1')).catch(() => null)))
+    return t.skip('This drive has no short file names.');
+  const use = (tool: string, args: object) =>
+    providerFileTool(tool, args, { cwd, readOnly: false, scopes: ['.'] }, () => {});
+  await assert.rejects(use('workspace_read_file', { path: 'ENV~1' }), /Private files/);
+  await assert.rejects(use('workspace_read_file', { path: 'GIT~1/config' }), /Private files/);
+  await assert.rejects(
+    use('workspace_write_file', { path: 'GIT~1/hooks/pre-commit', content: 'x' }),
+    /Private files/,
+  );
+  assert.deepEqual(await readdir(path.join(cwd, '.git', 'hooks')), []);
+  assert.deepEqual(await use('workspace_read_file', { path: 'LONGPU~1.TXT' }), {
+    content: 'public',
+  });
 });

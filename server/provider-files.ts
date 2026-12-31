@@ -41,17 +41,7 @@ export const providerFileTools: DynamicTool[] = [
     },
   },
 ];
-export async function resolveProviderPath(cwd: string, input: string) {
-  const relative = normalizeScope(input);
-  if (relative !== '.' && relative.split('/').some((part) => /[. ]$/.test(part)))
-    throw new DomainError(
-      'Ambiguous file names with trailing dots or spaces are not supported.',
-      403,
-    );
-  if (
-    relative.split('/').some((part) => /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))
-  )
-    throw new DomainError('Device paths are not supported.', 403);
+function assertPublicPath(relative: string) {
   if (
     isPrivateCredentialPath(relative) ||
     relative
@@ -63,10 +53,24 @@ export async function resolveProviderPath(cwd: string, input: string) {
       )
   )
     throw new DomainError('Private files cannot be accessed through this tool.', 403);
+}
+export async function resolveProviderPath(cwd: string, input: string) {
+  const relative = normalizeScope(input);
+  if (relative !== '.' && relative.split('/').some((part) => /[. ]$/.test(part)))
+    throw new DomainError(
+      'Ambiguous file names with trailing dots or spaces are not supported.',
+      403,
+    );
+  if (
+    relative.split('/').some((part) => /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))
+  )
+    throw new DomainError('Device paths are not supported.', 403);
+  assertPublicPath(relative);
   const root = await realpath(cwd),
     target = path.resolve(root, relative);
   if (!inside(root, target)) throw new DomainError('File is outside the workspace.', 403);
-  let cursor = root;
+  let cursor = root,
+    existing = root;
   for (const part of path.relative(root, target).split(path.sep).filter(Boolean)) {
     cursor = path.join(cursor, part);
     const info = await lstat(cursor).catch((error: NodeJS.ErrnoException) => {
@@ -74,7 +78,15 @@ export async function resolveProviderPath(cwd: string, input: string) {
       throw error;
     });
     if (info?.isSymbolicLink()) throw new DomainError('Linked paths are not allowed.', 403);
+    if (info) existing = cursor;
   }
+  // Windows also accepts short names: ENV~1 opens .env. Check the name the file really has.
+  assertPublicPath(
+    path
+      .relative(root, await realpath(existing))
+      .split(path.sep)
+      .join('/'),
+  );
   return { relative, target };
 }
 
