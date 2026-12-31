@@ -34,6 +34,8 @@ interface Host {
   external?: { canAssign(memberId: string, projectId: string): boolean };
   run(taskId: string, memberId: string): Promise<Task>;
   stop(taskId: string): Promise<Task>;
+  running: ReadonlyMap<string, { taskId: string }>;
+  sessions: { stop(sessionId: string): Promise<unknown> };
   refresh(memberId: string): Promise<Member>;
   log(
     text: string,
@@ -734,9 +736,16 @@ export class Workflows {
     try {
       // Drain dispatch before stopping workers so a late start cannot escape cancellation.
       await this.idle();
-      for (const task of this.tasks(id))
-        if (this.store.get<Task>('task', task.id).status === 'running')
-          await this.host.stop(task.id);
+      for (const { id: taskId } of this.tasks(id)) {
+        const task = this.store.get<Task>('task', taskId);
+        if (task.status !== 'running') continue;
+        // The user may have continued this task in its own conversation.
+        const conversation =
+          ![...this.host.running.values()].some((run) => run.taskId === taskId) &&
+          this.store.sessions().find((session) => session.id === task.sessionId);
+        if (conversation) await this.host.sessions.stop(conversation.id);
+        else await this.host.stop(taskId);
+      }
       if (this.tasks(id).some((task) => this.store.lease(task.id)?.orphaned))
         throw new DomainError('Recover interrupted workers before cancelling.');
       this.store.transaction(() => {

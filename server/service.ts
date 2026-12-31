@@ -242,23 +242,22 @@ export class Workspace {
             'error',
           );
         }
-      } else {
-        for (const session of this.sessions
-          .all()
-          .filter(
-            (item) => item.memberId === member.id && ['starting', 'running'].includes(item.status),
-          ))
-          try {
-            await this.sessions.stop(session.id);
-          } catch (error) {
-            this.log(
-              `Could not stop locked profile session: ${redact(error)}`,
-              session.taskId,
-              member.id,
-              'error',
-            );
-          }
       }
+      for (const session of this.sessions
+        .all()
+        .filter(
+          (item) => item.memberId === member.id && ['starting', 'running'].includes(item.status),
+        ))
+        try {
+          await this.sessions.stop(session.id);
+        } catch (error) {
+          this.log(
+            `Could not stop locked profile session: ${redact(error)}`,
+            session.taskId,
+            member.id,
+            'error',
+          );
+        }
       const client = this.clients.get(member.id);
       if (client) {
         try {

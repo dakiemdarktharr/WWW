@@ -471,6 +471,74 @@ test('a completed writing turn retains ownership through review and user follow-
   assert.equal(f.workspace.sessions.get(session.id).status, 'running');
 });
 
+test('a refused message leaves a finished read-only chat finished', async (t) => {
+  const f = await fixture(t);
+  f.store.updateMember(f.member.id, { maxSessions: 1 });
+  const chat = await f.create('Question', ['.'], true);
+  await f.workspace.sessions.send(chat.id, 'What does this do?');
+  await f.complete(chat);
+  assert.equal(f.store.get<Task>('task', chat.taskId).status, 'done');
+  const other = await f.create('Other question', ['.'], true);
+  await f.workspace.sessions.send(other.id, 'And this?');
+  await assert.rejects(f.workspace.sessions.send(chat.id, 'One more question.'));
+  // A ready task with the whole project as its scope would be dispatched as writing work.
+  assert.equal(f.store.get<Task>('task', chat.taskId).status, 'done');
+});
+
+test('cancelling a workflow stops a task that continues in a conversation', async (t) => {
+  const f = await fixture(t);
+  const now = new Date().toISOString();
+  const workflow = f.store.put('workflow', {
+    id: randomUUID(),
+    projectId: f.project.id,
+    title: 'Conversation workflow',
+    status: 'running',
+    phase: 'execution',
+    tasks: [],
+    memberIds: [f.member.id],
+    createdAt: now,
+    updatedAt: now,
+  } as unknown as Workflow);
+  const task = f.store.addTask({
+    projectId: f.project.id,
+    title: 'Continue here',
+    description: '',
+    acceptance: '',
+    kind: 'code',
+    priority: 'medium',
+    scope: ['a.txt'],
+    dependsOn: [],
+    assignedTo: f.member.id,
+    workflowId: workflow.id,
+  });
+  const session = await f.workspace.sessions.create({
+    projectId: f.project.id,
+    memberId: f.member.id,
+    taskId: task.id,
+    readOnly: false,
+  });
+  await f.workspace.sessions.send(session.id, 'Start.');
+  assert.equal((await f.workspace.workflows.cancel(workflow.id)).status, 'cancelled');
+  assert.equal(f.workspace.sessions.get(session.id).status, 'stopped');
+  assert.equal(f.store.lease(task.id), undefined);
+});
+
+test('locking a profile stops its conversations as well as its workflow turn', async (t) => {
+  const f = await fixture(t);
+  const session = await f.create('Conversation', ['src']);
+  await f.workspace.sessions.send(session.id, 'Start.');
+  const stopped: string[] = [];
+  f.workspace.stop = async (taskId) => {
+    stopped.push(taskId);
+    f.workspace.running.delete(f.member.id);
+    return f.store.get<Task>('task', session.taskId);
+  };
+  f.workspace.running.set(f.member.id, { taskId: 'workflow-turn' } as never);
+  await f.workspace.applyProfileLocks([f.member.id]);
+  assert.deepEqual(stopped, ['workflow-turn']);
+  assert.equal(f.workspace.sessions.get(session.id).status, 'stopped');
+});
+
 test('pause confirms process termination and retains task ownership until explicit stop', async (t) => {
   const f = await fixture(t),
     session = await f.create('Pause work', ['src']);
