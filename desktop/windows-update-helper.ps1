@@ -7,6 +7,7 @@ $failure = $env:KIVUNO_UPDATE_FAILURE
 $profilePath = $env:KIVUNO_UPDATE_PROFILE
 $readyFile = $env:KIVUNO_UPDATE_READY
 $expectedVersion = $env:KIVUNO_UPDATE_VERSION
+$cancelled = $false
 $parentProcess = Get-Process -Id ([int]$env:KIVUNO_UPDATE_PID) -ErrorAction SilentlyContinue
 
 function Test-KivunoVersion($file) {
@@ -47,7 +48,10 @@ try {
     throw 'Kivuno installation failed.'
   }
 } catch {
-  [IO.File]::WriteAllText($failure, 'failed')
+  # Closing Kivuno before it approved the switch cancels the update. That is not a failure.
+  $cancelled = $live -and (!$parentProcess -or $parentProcess.HasExited) -and
+    !(Test-Path -LiteralPath (Join-Path $staging 'commit'))
+  if (!$cancelled) { [IO.File]::WriteAllText($failure, 'failed') }
 } finally {
   Remove-Item -LiteralPath (Join-Path $staging 'commit') -Force -ErrorAction SilentlyContinue
   Remove-Item -LiteralPath $readyFile -Force -ErrorAction SilentlyContinue
@@ -56,7 +60,7 @@ try {
   try { [IO.Directory]::Delete($staging, $false) } catch { }
 }
 
-if ((!$parentProcess -or $parentProcess.HasExited) -and (Test-Path -LiteralPath $app -PathType Leaf)) {
+if (!$cancelled -and (!$parentProcess -or $parentProcess.HasExited) -and (Test-Path -LiteralPath $app -PathType Leaf)) {
   try {
     if ($profilePath) {
       $escapedProfile = $profilePath -replace '(\\+)$', '$1$1'

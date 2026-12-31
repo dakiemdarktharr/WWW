@@ -175,4 +175,15 @@ async function cleanPreviousWindowsInstall(update) {
   await rmdir(backup);
 }
 
-module.exports = { inspectWindowsUpdate, resumeWindowsUpdateIdentity, cleanPreviousWindowsInstall };
+/** A failed install stops mattering once the newest version runs, however it was installed. */
+async function previousUpdateFailed(failureFile, hasUpdate) {
+  if (!hasUpdate) await unlink(failureFile).catch(() => {});
+  return hasUpdate && !!(await lstat(failureFile).catch(() => null));
+}
+
+module.exports = {
+  inspectWindowsUpdate,
+  resumeWindowsUpdateIdentity,
+  cleanPreviousWindowsInstall,
+  previousUpdateFailed,
+};

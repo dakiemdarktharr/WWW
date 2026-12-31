@@ -178,6 +178,10 @@ class ProjectBrowser {
         } catch {}
         return { action: 'deny' };
       });
+      // Not emitted for a page that failed to load.
+      contents.on('did-navigate', () => {
+        this.error = '';
+      });
       for (const name of [
         'did-start-loading',
         'did-stop-loading',

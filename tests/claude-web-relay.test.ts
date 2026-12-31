@@ -164,3 +164,42 @@ test('desktop polls only for an enrolled grant and fences a replay after members
   assert.equal(polls, 2, 'polling stops when the last local grant is revoked');
   relay.stop();
 });
+
+test('a revocation that failed is sent again after the last connection is gone', async () => {
+  let attempts = 0;
+  let wake: (() => void) | undefined;
+  const relay = createRelay({
+    origin: 'https://example.test',
+    current: () => true,
+    cloud: async (input: any) => {
+      if (input.action === 'enroll') return { enrolled: true };
+      if (input.action === 'revoke' && ++attempts === 1) throw new TypeError('offline');
+      return { jobs: [] };
+    },
+    local: async (input: any) =>
+      input.action === 'create'
+        ? {
+            id: randomUUID(),
+            memberId: input.memberId,
+            projectId: input.projectId,
+            expiresAt: new Date(Date.now() + 60000).toISOString(),
+          }
+        : { active: true },
+    pause: () =>
+      new Promise<void>((resolve) => {
+        wake = resolve;
+      }),
+  });
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const grant = await relay.enroll({
+    projectId: randomUUID(),
+    memberId: randomUUID(),
+    durationMinutes: 1,
+  });
+  await turn();
+  await assert.rejects(relay.revoke(grant.id), /could not confirm cloud/);
+  wake?.();
+  await turn();
+  assert.equal(attempts, 2);
+  relay.stop();
+});
