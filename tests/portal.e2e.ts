@@ -207,6 +207,10 @@ try {
       ).recordPortalCspViolation(event.violatedDirective);
     });
   });
+  const scripts: Promise<string>[] = [];
+  page.on('response', (response) => {
+    if (response.url().endsWith('.js')) scripts.push(response.text().catch(() => ''));
+  });
   // Default language, one headline, and the opening screen that lets go of the page.
   await page.goto(origin);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -220,6 +224,12 @@ try {
   await expect(pages.getByRole('link')).toHaveText(['How it works', 'Chat', 'Plans', 'Updates']);
   await expect(page.locator('.kv-track')).toHaveAttribute('data-track', 'ready');
   await expect(page.locator('.kv-track canvas')).toBeVisible();
+  const loaded = await Promise.all(scripts);
+  assert.ok(loaded.length > 3 && loaded.some((source) => source.includes('WebGLRenderer')));
+  assert.ok(
+    !loaded.some((source) => source.includes('Ethereum Signed Message')),
+    'Visitors do not download the wallet library.',
+  );
 
   const title = page.locator('.kp-puffy-title');
   const titleStage = page.locator('.kp-puffy-stage');
@@ -858,6 +868,61 @@ try {
     fallbackPage.getByRole('link', { name: 'Connect Claude', exact: true }),
   ).toHaveAttribute('href', '/claude/guide');
   await fallbackPage.close();
+  const returning = await browser.newContext({ reducedMotion: 'reduce' });
+  await routePortal(returning);
+  // A browser that refuses to store anything, as some private modes do.
+  await returning.addInitScript(() => {
+    indexedDB.open = () => {
+      const request = { error: new DOMException('Denied') } as unknown as IDBOpenDBRequest;
+      setTimeout(() => request.onerror?.(new Event('error')));
+      return request;
+    };
+  });
+  const visitor = await returning.newPage();
+  const connect = visitor.getByRole('dialog');
+  // A pairing code opens the dialog once, not again on every return to the home page.
+  await visitor.goto(`${origin}/?activate=ABCDE-12345`);
+  await expect(connect).toBeVisible();
+  await visitor.keyboard.press('Escape');
+  await expect(connect).toHaveCount(0);
+  const visit = (href: string) => visitor.locator(`.kv-nav a[href="${href}"]`).first().click();
+  await visit('/updates');
+  await expect(visitor).toHaveURL(`${origin}/updates`);
+  await visit('/');
+  await expect(visitor.locator('.kv-track')).toBeVisible();
+  await expect(connect).toHaveCount(0);
+  // Back while the next page still loads: the address and the page must agree.
+  let deliver!: () => void;
+  const held = new Promise<void>((resolve) => (deliver = resolve));
+  await visitor.route('**/assets/Billing-*.js', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const requested = visitor.waitForRequest('**/assets/Billing-*.js');
+  await visitor.locator('a[href^="/billing"]').first().click();
+  await requested;
+  await visitor.goBack();
+  await expect(visitor).toHaveURL(`${origin}/updates`);
+  deliver();
+  await expect(visitor.locator('.kv-track')).toHaveCount(0);
+  await visitor.waitForTimeout(1000);
+  await expect(visitor).toHaveURL(`${origin}/updates`);
+  await expect(visitor.locator('.billing-current')).toHaveCount(0);
+  // Without wallet storage the account still exists, so signing out must stay possible.
+  await visit('/');
+  await visitor.locator('.kv-nav-account').click();
+  await connect.getByRole('button', { name: 'Create account', exact: true }).click();
+  await connect.getByLabel('Your name').fill('No Storage');
+  await connect
+    .getByLabel('Email', { exact: true })
+    .fill(`storage-${randomBytes(5).toString('hex')}@example.com`);
+  await connect.getByRole('button', { name: 'Continue', exact: true }).click();
+  await connect.getByLabel('Password', { exact: true }).fill(randomBytes(24).toString('hex'));
+  await connect.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(connect.getByRole('alert')).toBeVisible();
+  await connect.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(connect.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
+  await returning.close();
   const guideContext = await browser.newContext({ viewport: { width: 360, height: 800 } });
   await routePortal(guideContext);
   const connectorPage = await guideContext.newPage();

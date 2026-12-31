@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { ArrowDownToLine, X } from 'lucide-react';
-import PortalAuth from './PortalAuth';
-import { ensureAccountWallet } from './embedded-wallet';
+import PortalAuth, { prepareAccountWallet } from './PortalAuth';
 import PortalGroupChat from './PortalGroupChat';
 import { PlanBanners } from './PlanBanners';
 import PuffyTitle from './PuffyTitle';
@@ -34,7 +33,6 @@ const platformNames: Record<Platform, string> = {
   linux: 'Linux',
   macos: 'macOS',
 };
-const initialCode = new URLSearchParams(location.search).get('activate') || '';
 const spring = { type: 'spring' as const, stiffness: 420, damping: 30 };
 const ownPlatform: Platform = /Mac|iPhone|iPad/.test(navigator.userAgent)
   ? 'macos'
@@ -48,9 +46,11 @@ function PortalContent() {
   const [releaseError, setReleaseError] = useState('');
   const [account, setAccount] = useState<{ name: string; email: string } | null>(null);
   const [accountChecked, setAccountChecked] = useState(false);
-  const [activationCode, setActivationCode] = useState(initialCode);
+  const [activationCode, setActivationCode] = useState(
+    () => new URLSearchParams(location.search).get('activate') || '',
+  );
   const [authMode, setAuthMode] = useState<'login' | 'signup' | 'account' | null>(
-    initialCode || new URLSearchParams(location.search).has('login') ? 'login' : null,
+    activationCode || new URLSearchParams(location.search).has('login') ? 'login' : null,
   );
   function closeAuth() {
     setAuthMode(null);
@@ -81,7 +81,7 @@ function PortalContent() {
           setAccount(
             user && typeof user.name === 'string' && typeof user.email === 'string' ? user : null,
           );
-          if (typeof user?.id === 'string') await ensureAccountWallet(user.id, user.email);
+          if (typeof user?.id === 'string') await prepareAccountWallet(user.id, user.email);
         }
       } catch {
         // Preserve the current account during temporary network failures.
