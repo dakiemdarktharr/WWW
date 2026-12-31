@@ -201,6 +201,11 @@
   margin-right: 8px;
   vertical-align: -3px;
 }
+.billing-outage {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
 .billing-notice {
   width: 100%;
   box-sizing: border-box;

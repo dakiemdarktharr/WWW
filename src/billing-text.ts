@@ -225,6 +225,8 @@ const english: Record<string, string> = {
     'This wallet is linked to your account. On a new device, choose your backup to open it.',
   'Khôi phục ví': 'Restore wallet',
   'Thử lại': 'Try again',
+  'Chưa tải được thông tin gói. Gói của bạn không thay đổi. Hãy thử lại.':
+    'Your plan could not be loaded. It has not changed. Try again.',
   'Ví thanh toán Kivuno': 'Kivuno payment wallet',
   'Đang mở ví…': 'Opening wallet…',
   'Cập nhật số dư': 'Update balance',
