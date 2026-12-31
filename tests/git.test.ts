@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { Workspace } from '../server/service.ts';
 import type { SharedDelivery, SharedFinish } from '../server/group-sade.ts';
 import { reviewDigest } from '../server/sade.ts';
+import { isPrivateCredentialPath } from '../server/checkpoint.ts';
 import {
   readSharedVerificationFile,
   requestedSharedVerificationRevision,
@@ -169,6 +170,33 @@ test('a preview with omitted untracked files is marked incomplete', async (t) =>
   const diff = await taskDiff(f.repo);
   assert.equal(diff.files.length, 101);
   assert.equal(diff.truncated, true);
+});
+
+test('a very large change can still be reviewed, marked as incomplete', async (t) => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.repo, 'shared.txt'), 'generated line\n'.repeat(700_000));
+  const diff = await taskDiff(f.repo);
+  assert.equal(diff.truncated, true);
+  assert.equal(diff.diff.length, 250000);
+  assert.deepEqual(diff.files, ['shared.txt']);
+  assert.match(diff.stat, /700000 insertions/);
+});
+
+test('source files named after credentials are not private, credential files are', () => {
+  for (const file of ['src/credentialsForm.tsx', 'server/credentialsStore.ts'])
+    assert.equal(isPrivateCredentialPath(file), false, file);
+  for (const file of [
+    'credentials',
+    'credentials.json',
+    '.credentials.json',
+    'credentials-prod.json',
+    'credentialsBackup.json',
+    'credentials.ts',
+    'credentials/a.ts',
+    'credentialsOld/a.ts',
+    'a\\credentials',
+  ])
+    assert.equal(isPrivateCredentialPath(file), true, file);
 });
 
 test('ordinary folders and unborn repositories can be prepared safely for project worktrees', async (t) => {
