@@ -35,10 +35,14 @@ export function clientNetwork(address: unknown): string | undefined {
 }
 export function redact(input: unknown): string {
   return String(input ?? '')
-    .replace(
-      /\b(?:sk-[A-Za-z0-9_-]{12,}|gh[opsu]_[A-Za-z0-9_]{12,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g,
-      '[REDACTED]',
-    )
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[opsu]_[A-Za-z0-9_]{12,})\b/g, '[REDACTED]')
+    .replace(/(?<![\w-])[\w-]+(?:\.[\w-]+){2,}/g, (value) => {
+      // Only the first start is tried. Trying each one took seconds on long hostile text.
+      const start = value.search(/\beyJ[\w-]/);
+      return start >= 0 && value.slice(start).split('.').length > 2
+        ? value.slice(0, start) + '[REDACTED]'
+        : value;
+    })
     .replace(/\bBearer\s+[^\s"'<>]+/gi, 'Bearer [REDACTED]')
     .replace(
       /((?:access[_-]?token|refresh[_-]?token|id[_-]?token|api[_-]?key|authorization|password|secret)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,}]+)/gi,
