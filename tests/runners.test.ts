@@ -398,3 +398,109 @@ test('outbound RPC materializes an owned workspace, preserves model settings, sy
   assert.equal(await readFile(path.join(repo, 'README.md'), 'utf8'), 'remote result');
   await agent.reset('');
 });
+
+function machineAgent(root: string, factory: (home: string, cwd: string) => CodexClient) {
+  const agent = new MachineAgent(
+    {
+      origin: 'https://example.test',
+      token: 'unused',
+      id: randomUUID(),
+      dataDir: path.join(root, 'machine'),
+      slots: 1,
+      maxLoad: 1000,
+      minFreeMB: 0,
+    },
+    factory,
+  );
+  const memberId = randomUUID();
+  return {
+    agent,
+    async run(clientId: string, command: object) {
+      const id = randomUUID();
+      await agent.execute({ id, clientId, memberId, ...command } as never);
+      const event = agent.events.find((event) => event.commandId === id);
+      assert.ok(event);
+      return event;
+    },
+  };
+}
+
+test('a remote session stops even when its output is too large to send', async (t) => {
+  const { root } = await fixture(t);
+  const { agent, run } = machineAgent(root, (home, cwd) => new ProtocolPeer({ home, cwd }));
+  const clientId = randomUUID(),
+    workspace = randomUUID();
+  await run(clientId, { action: 'start' });
+  const started = await run(clientId, {
+    action: 'request',
+    method: 'thread/start',
+    params: {},
+    files: [],
+    workspace,
+  });
+  assert.equal(started.error, undefined);
+  const output = path.join(root, 'machine', 'workspaces', workspace, 'large.txt');
+  await writeFile(output, 'x'.repeat(600 * 1024));
+  const stopped = await run(clientId, { action: 'stop' });
+  assert.equal(stopped.error, undefined);
+  assert.equal(stopped.files, undefined);
+  assert.ok(agent.events.some(({ type, error }) => type === 'error' && /retained/.test(error!)));
+  assert.equal((await readFile(output)).length, 600 * 1024);
+  // The slot is free again.
+  assert.equal((await run(clientId, { action: 'start' })).error, undefined);
+  await agent.reset('');
+});
+
+test('failed starts do not use up the process slots of a machine', async (t) => {
+  const { root } = await fixture(t);
+  let healthy = false;
+  const { agent, run } = machineAgent(root, (home, cwd) => {
+    const peer = new ProtocolPeer({ home, cwd });
+    const start = peer.start.bind(peer);
+    peer.start = async () => {
+      if (!healthy) throw new Error('Codex is not installed.');
+      await start();
+    };
+    return peer;
+  });
+  const clientId = randomUUID();
+  assert.match((await run(clientId, { action: 'start' })).error!, /not installed/);
+  healthy = true;
+  assert.equal((await run(clientId, { action: 'start' })).error, undefined);
+  await agent.reset('');
+});
+
+test('a file write keeps its workspace busy until it finishes', async (t) => {
+  const { root } = await fixture(t);
+  const grant = {
+    id: randomUUID(),
+    projectId: randomUUID(),
+    fullAccess: true,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const executor = new MachineExecutor(path.join(root, 'executor'), grant);
+  const taskId = randomUUID();
+  const perform = (operation: string, args: object) =>
+    executor.perform(randomUUID(), {
+      grantId: grant.id,
+      projectId: grant.projectId,
+      taskId,
+      operation,
+      args,
+    });
+  await perform('sync', { files: [] });
+  const busy = (executor as unknown as { busy: Map<string, unknown> }).busy;
+  let entered = false,
+    settled = false;
+  const write = perform('write', { path: 'a.txt', content: 'x'.repeat(90_000) }).finally(() => {
+    settled = true;
+  });
+  while (!settled) {
+    if (busy.has(taskId)) entered = true;
+    else assert.ok(!entered || settled, 'The workspace was free before the write finished.');
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await write;
+  assert.ok(entered);
+  await executor.stop();
+});
