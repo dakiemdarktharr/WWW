@@ -59,11 +59,13 @@ module.exports = function claudeWebRelay({ origin, current, local, cloud, pause 
           if (Date.parse(grant.expiresAt) <= Date.now()) grants.delete(id);
         for (const [id, entry] of pending)
           if (!bound(entry.job) || entry.expires <= Date.now()) pending.delete(id);
-        if (!grants.size) return;
+        // A revocation that failed is still owed to the cloud after the last grant is gone.
+        if (!grants.size && !revocations.size) return;
         try {
           for (const connectionId of revocations) {
             check();
             await cloud({ action: 'revoke', connectionId });
+            accounts.delete(connectionId);
             revocations.delete(connectionId);
           }
           if (!grants.size) continue;
@@ -293,6 +295,7 @@ module.exports = function claudeWebRelay({ origin, current, local, cloud, pause 
         accounts.delete(connectionId);
         revocations.delete(connectionId);
       } catch {
+        void poll();
         throw new Error(
           'Project access was revoked on this computer. Kivuno could not confirm cloud revocation.',
         );

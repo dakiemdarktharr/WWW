@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
+import nodeModule, { createRequire } from 'node:module';
 import { BrowserBridge } from '../server/browser.ts';
 
 const require = createRequire(import.meta.url);
+const Module = nodeModule as unknown as {
+  _load: (request: string, ...rest: unknown[]) => unknown;
+};
 const { browserUrl, browserBounds } = require('../desktop/browser.cjs');
 
 test('project browser denies coordinator, file/javascript URLs, credentials and local hosts', () => {
@@ -66,4 +70,68 @@ test('browser handoffs have bounded retention and do not return mutable internal
   const result = browser.read('project', 'session-64');
   result.request!.purpose = 'tampered';
   assert.equal(browser.read('project', 'session-64').request!.purpose, 'read');
+});
+
+test('a browser error disappears after the next page loads', async () => {
+  let contents: any;
+  class View {
+    webContents: any;
+    constructor() {
+      contents = this.webContents = Object.assign(new EventEmitter(), {
+        url: '',
+        isDestroyed: () => false,
+        getURL: () => contents.url,
+        getTitle: () => 'Title',
+        isLoading: () => false,
+        loadURL: async (url: string) => {
+          contents.url = url;
+        },
+        setWindowOpenHandler() {},
+        close() {},
+        navigationHistory: { canGoBack: () => false, canGoForward: () => false },
+      });
+    }
+    setBackgroundColor() {}
+    setBounds() {}
+    setVisible() {}
+  }
+  const session = {
+    setPermissionRequestHandler() {},
+    setPermissionCheckHandler() {},
+    on() {},
+    webRequest: { onBeforeRequest() {}, onBeforeSendHeaders() {} },
+  };
+  const file = require.resolve('../desktop/browser.cjs');
+  const load = Module._load;
+  delete require.cache[file];
+  Module._load = (request: string, ...rest: unknown[]) =>
+    request === 'electron'
+      ? { WebContentsView: View, session: { fromPartition: () => session } }
+      : load(request, ...rest);
+  let ProjectBrowser;
+  try {
+    ({ ProjectBrowser } = require(file));
+  } finally {
+    Module._load = load;
+    delete require.cache[file];
+  }
+  const browser = new ProjectBrowser({
+    getWindow: () => ({
+      isDestroyed: () => false,
+      webContents: { send() {} },
+      contentView: { addChildView() {}, removeChildView() {} },
+      getContentSize: () => [1000, 800],
+    }),
+    getBackendOrigin: () => 'http://127.0.0.1:1',
+    getOwnerId: () => 'owner',
+  });
+  const bounds = { x: 0, y: 40, width: 100, height: 100 };
+  await browser.open({ projectId: 'project', url: 'https://example.test/', bounds });
+  contents.emit('did-fail-load', {}, -106, '', '', true);
+  assert.match(browser.state().error, /Could not load/);
+  contents.emit('did-start-loading');
+  assert.match(browser.state().error, /Could not load/);
+  contents.emit('did-navigate');
+  assert.equal(browser.state().error, '');
+  browser.close();
 });

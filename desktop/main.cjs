@@ -46,6 +46,7 @@ const {
   inspectWindowsUpdate,
   resumeWindowsUpdateIdentity,
   cleanPreviousWindowsInstall,
+  previousUpdateFailed,
 } = require('./windows-update.cjs');
 const { findExecutable, prepareProvider } = require('./provider-tools.cjs');
 const sadeProjectFileRoute = '/api/desktop/sade-project-file';
@@ -1206,7 +1207,7 @@ function registerIpc() {
     return {
       ...update,
       downloadAvailable: app.isPackaged && update.downloadAvailable,
-      lastInstallFailed: existsSync(updateFailureFile),
+      lastInstallFailed: await previousUpdateFailed(updateFailureFile, update.hasUpdate),
     };
   });
   ipcMain.handle('relay:update-install', async (event, expectedVersion) => {
