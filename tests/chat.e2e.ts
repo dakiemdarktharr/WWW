@@ -385,8 +385,8 @@ try {
   store.close();
   assert.equal(path.dirname(root), path.resolve(os.tmpdir()));
   assert.ok(path.basename(root).startsWith('kivuno-chat-'));
-  await rm(root, { recursive: true, force: true });
+  await rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   assert.equal(path.dirname(goalFreeFolder), path.resolve(os.tmpdir()));
   assert.ok(path.basename(goalFreeFolder).startsWith('kivuno-goal-free-'));
-  await rm(goalFreeFolder, { recursive: true, force: true });
+  await rm(goalFreeFolder, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
 }

@@ -42,7 +42,7 @@ async function fixture(t: TestContext) {
     const tempRoot = await realpath(os.tmpdir());
     assert.equal(path.dirname(actual), tempRoot);
     assert.ok(path.basename(actual).startsWith('relay-git-test-'));
-    await rm(actual, { recursive: true, force: true });
+    await rm(actual, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   });
   return { root, repo, storage };
 }
@@ -218,7 +218,7 @@ test('ordinary folders and unborn repositories can be prepared safely for projec
     const tempRoot = await realpath(os.tmpdir());
     assert.equal(path.dirname(actual), tempRoot);
     assert.ok(path.basename(actual).startsWith('kivuno-project-folder-'));
-    await rm(actual, { recursive: true, force: true });
+    await rm(actual, { recursive: true, force: true, maxRetries: 8, retryDelay: 200 });
   });
 
   const [existingOnly, initialize] = await Promise.allSettled([
