@@ -17,6 +17,8 @@ export async function git(
     preserveOutput?: boolean;
     timeout?: number;
     allowNoMatch?: boolean;
+    /** Return the first maxBuffer characters instead of failing on longer output. */
+    truncate?: boolean;
     env?: NodeJS.ProcessEnv;
   } = {},
 ): Promise<string> {
@@ -39,7 +41,9 @@ export async function git(
     );
     return options.preserveOutput ? stdout : stdout.trimEnd();
   } catch (error) {
-    const e = error as Error & { code?: number; stdout?: string; stderr?: string };
+    const e = error as Error & { code?: number | string; stdout?: string; stderr?: string };
+    if (options.truncate && e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && e.stdout)
+      return e.stdout;
     if (options.allowNoMatch && e.code === 1 && !e.stdout && !e.stderr) return '';
     throw new DomainError((e.stderr || e.message).slice(0, 2000));
   }
@@ -286,8 +290,8 @@ export async function taskDiff(worktree: string, baseCommit = 'HEAD'): Promise<T
   const diff = await git(
     worktree,
     ['diff', '--no-ext-diff', '--no-textconv', baseCommit],
-    8 * 1024 * 1024,
-    { preserveOutput: true },
+    1024 * 1024,
+    { preserveOutput: true, truncate: true },
   );
   let note = '';
   for (const file of untracked.slice(0, 100)) {

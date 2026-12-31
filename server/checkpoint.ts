@@ -2,8 +2,9 @@ import type { Member, Task, TaskDiff } from '../shared/types.ts';
 import { git, stageReviewedTree, taskDiff } from './git.ts';
 import { DomainError } from './store.ts';
 
+// A source file such as credentialsForm.tsx holds no credentials.
 export function isPrivateCredentialPath(file: string) {
-  return /(^|\/)(?:auth\.json|oauth_creds\.json|google_accounts\.json|mcp_config\.json$|\.mcp\.json$|\.claude\.json$|\.?credentials(?:\.[^/]+)?|\.env(?:\.|$)|\.(?:git|relay|aws|ssh|codex|gemini|claude|antigravity)(?:\/|$))/i.test(
+  return /(^|\/)(?:auth\.json|oauth_creds\.json|google_accounts\.json|mcp_config\.json$|\.mcp\.json$|\.claude\.json$|\.?credentials(?![a-z][^/]*\.(?:[cm]?[jt]sx?|vue|svelte|css|scss|py|rb|go|rs|java|kt|cs|php|swift)$)(?:\.[^/]+)?|\.env(?:\.|$)|\.(?:git|relay|aws|ssh|codex|gemini|claude|antigravity)(?:\/|$))/i.test(
     file.replaceAll('\\', '/'),
   );
 }
