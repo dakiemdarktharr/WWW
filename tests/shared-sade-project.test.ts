@@ -25,7 +25,11 @@ import { canonicalSharedRepository } from '../server/shared-sade-worker.ts';
 import { renderProjectSlides } from '../server/shared-sade-project-render.ts';
 
 const providerNames: ProviderId[] = ['antigravity', 'antigravity', 'antigravity', 'codex'];
-function fixture(onlyLegacy = false, project?: { key: string; memberIds: string[] }) {
+function fixture(
+  onlyLegacy = false,
+  project?: { key: string; memberIds: string[] },
+  requesterTurns = 10,
+) {
   const store = new Store(':memory:');
   const people = ['Mai', 'Long', 'Vy', 'Duyên'].map((name) => ({ id: randomUUID(), name }));
   const role = ['researcher', 'engineer', 'designer', 'reviewer'];
@@ -79,7 +83,7 @@ function fixture(onlyLegacy = false, project?: { key: string; memberIds: string[
       projectName: 'Studio',
       platform: 'win32',
       allowWrites: index !== 0 && index !== 3,
-      turns: 10,
+      turns: index ? 10 : requesterTurns,
       ...(!onlyLegacy ? { projectOrchestration: true } : {}),
     });
   });
@@ -245,6 +249,39 @@ test('an explicit request to ask before work survives the local planner fallback
       answer: 'Gian bán khăn vải nhuộm chàm, khách đến lấy tại chỗ.',
     });
     assert.equal(f.view(id).jobs.find(({ task }) => task?.key === 'brief')?.state, 'queued');
+  } finally {
+    f.close();
+  }
+});
+
+test('the planner can still ask a question after the requester’s last turn', () => {
+  const f = fixture(false, undefined, 1);
+  try {
+    const { id, response } = f.start('@Sade build a storefront for our tile shop.', 'extended');
+    const decide = (index: number, offer: SharedSadeCloudOffer, question: string | null) =>
+      f.groups.finishCloudPlan(f.people[index], f.devices[index], {
+        groupId: f.groupId,
+        runId: offer.runId,
+        jobId: offer.delivery.id,
+        claimId: offer.claimId,
+        result: {
+          kind: 'project-plan',
+          reply: { title: 'Shop', summary: 'Plan', question, research: 'one', instructions: [] },
+        },
+      });
+    decide(0, response.sadePlanner, null);
+    // The requester's own harness writes the brief and uses the only turn.
+    assert.equal(f.writer('brief'), 0);
+    const job = f.poll(0).delivery!;
+    const roadmap = f.finish(0, job.id, brief(), 'extended').sadePlanner;
+    decide(0, roadmap, 'Should buyers sign in with email or phone?');
+    const waiting = f.view(id);
+    assert.equal(waiting.error, undefined);
+    assert.equal(waiting.canAnswer, true);
+    const question = waiting.jobs.find(({ state }) => state === 'waiting')!;
+    const answered = { action: 'sade-answer', runId: id, jobId: question.id, answer: 'Email.' };
+    f.command(0, answered, 'extended');
+    assert.notEqual(f.view(id).state, 'blocked');
   } finally {
     f.close();
   }
