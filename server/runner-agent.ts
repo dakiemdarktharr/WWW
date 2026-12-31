@@ -218,7 +218,15 @@ export class MachineAgent {
         owned.active = false;
         if (!owned.stopping) this.push(command.clientId, { type: 'exit', params });
       });
-      await client.start();
+      try {
+        await client.start();
+      } catch (error) {
+        // The coordinator never stops a client that did not start, so free its slot here.
+        owned.stopping = true;
+        await client.stop();
+        this.peers.delete(command.clientId);
+        throw error;
+      }
       if (client.pid && process.platform !== 'win32') os.setPriority(client.pid, 15);
     } else {
       if (!peer && command.action === 'stop') {
@@ -309,7 +317,16 @@ export class MachineAgent {
         peer.stopping = true;
         await peer.client.stop();
         await peer.chain;
-        if (peer.root) files = await exportRunnerFiles(peer.root);
+        // The process has stopped. Output that cannot be sent must not hide that.
+        if (peer.root)
+          try {
+            files = await exportRunnerFiles(peer.root);
+          } catch (error) {
+            this.push(command.clientId, {
+              type: 'error',
+              error: `Output retained on machine: ${redact(error)}`,
+            });
+          }
       } else throw new Error('Unknown machine command.');
     }
     this.push(command.clientId, { type: 'result', commandId: command.id, result, files });

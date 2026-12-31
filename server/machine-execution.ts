@@ -204,7 +204,7 @@ export class MachineExecutor {
         throw new Error('Synchronize the project before using this workspace.');
       if (operation === 'export') return { files: await exportRunnerFiles(root) };
       if (operation === 'read' || operation === 'write')
-        return providerFileTool(
+        return await providerFileTool(
           operation === 'read' ? 'workspace_read_file' : 'workspace_write_file',
           args,
           { cwd: root, readOnly: operation === 'read', scopes: ['.'] },
