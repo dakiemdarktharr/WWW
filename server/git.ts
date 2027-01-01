@@ -49,7 +49,7 @@ export async function git(
   }
 }
 // A commit may run the project's test suite in a hook. Keep ordinary queries short.
-function commitWithHooks(cwd: string, args: string[]) {
+export function commitWithHooks(cwd: string, args: string[]) {
   return git(cwd, args, undefined, { timeout: 5 * 60_000 });
 }
 export async function validateRepo(input: string): Promise<string> {

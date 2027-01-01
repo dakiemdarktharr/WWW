@@ -213,6 +213,24 @@ async function member() {
     'sign-up: refused in words, the form stays; then one account, also when its wallet step fails',
   );
 
+  // A trial can be interrupted by a safe update after Plans has loaded.
+  await page.goto(origin + '/billing?plan=plus');
+  await page.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  await page.route(
+    '**/api/billing/trial',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: 'RELAY is finishing a safe update. Retry after it restarts.' },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Dùng thử 30 ngày · Plus' }).click();
+  await expect(page.locator('.billing-panel').getByRole('alert')).toHaveText(
+    'RELAY đang hoàn tất bản cập nhật an toàn. Hãy thử lại sau khi RELAY khởi động lại.',
+  );
+  await page.getByRole('button', { name: 'Switch to English' }).click();
+
   // A paid plan (the built-in trial, no payment) stays paid through an outage.
   const trial = await page.evaluate(async () => {
     const { token } = await (await fetch('/api/session')).json();

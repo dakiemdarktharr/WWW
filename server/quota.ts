@@ -30,21 +30,32 @@ function mergeAvailable(previous: any, update: any): any {
   }
   return result;
 }
+// The same limit can be reported both by ID and as the current account limit.
+// Reconcile each snapshot before applying sparse updates so an old alias cannot
+// overwrite a newer reading. Within a snapshot, either copy can signal overuse.
+function quotaBuckets(data: Record<string, any>, currentId?: string) {
+  const buckets = object(data.rateLimitsByLimitId);
+  const alias = object(data.rateLimits);
+  if (!Object.keys(alias).length) return buckets;
+  const id = alias.limitId || currentId || 'default';
+  const byId = object(buckets[id]);
+  const merged = mergeAvailable(byId, alias);
+  for (const slot of ['primary', 'secondary']) {
+    const used = byId[slot]?.usedPercent;
+    if (Number.isFinite(used) && used > 100) merged[slot] = { ...merged[slot], usedPercent: used };
+  }
+  return { ...buckets, [id]: merged };
+}
 export function normalizeQuota(
   memberId: string,
   raw: unknown,
   observedAt = new Date().toISOString(),
 ): AccountQuota {
   const data = object(raw);
-  const buckets = new Map<string, any>();
-  for (const [id, bucket] of Object.entries(object(data.rateLimitsByLimitId)))
-    buckets.set(id, bucket);
-  const primary = object(data.rateLimits);
-  if (Object.keys(primary).length) buckets.set(primary.limitId || 'default', primary);
   const windows: QuotaWindow[] = [];
   let overLimit = false;
   let hardBlocked = data.ordinaryUsageAllowed === false;
-  for (const [id, bucket] of buckets) {
+  for (const [id, bucket] of Object.entries(quotaBuckets(data))) {
     const limit = object(bucket);
     if (limit.spendControlReached === true) hardBlocked = true;
     for (const slot of ['primary', 'secondary']) {
@@ -172,18 +183,13 @@ export class QuotaManager {
       ? incoming
       : { rateLimits: incoming };
     const data = partial ? mergeAvailable(previous?.raw, wrapped) : { ...wrapped };
-    if (partial && object(wrapped.rateLimits).limitId) {
-      const id = wrapped.rateLimits.limitId;
-      const oldAlias = object(previous?.raw?.rateLimits);
-      const oldBuckets = object(previous?.raw?.rateLimitsByLimitId);
-      const base = oldBuckets[id] || (oldAlias.limitId === id ? oldAlias : {});
-      const updated = mergeAvailable(base, wrapped.rateLimits);
-      data.rateLimitsByLimitId = {
-        ...object(data.rateLimitsByLimitId),
-        ...(oldAlias.limitId ? { [oldAlias.limitId]: oldAlias } : {}),
-        [id]: updated,
-      };
-      data.rateLimits = updated;
+    const currentId = object(data.rateLimits).limitId;
+    if (partial && currentId) {
+      data.rateLimitsByLimitId = mergeAvailable(
+        quotaBuckets(object(previous?.raw)),
+        quotaBuckets(wrapped, currentId),
+      );
+      data.rateLimits = data.rateLimitsByLimitId[currentId];
     }
     if (previous?.raw?.ordinaryUsageAllowed === false && data.ordinaryUsageAllowed == null)
       data.ordinaryUsageAllowed = false;

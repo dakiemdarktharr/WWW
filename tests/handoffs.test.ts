@@ -424,3 +424,23 @@ test('read-only automatic handoff preserves saved conversation without fabricati
   assert.match(result!.nextSteps, /Compare installer recovery options/);
   assert.equal(f.store.get<CodexSession>('session', result!.toSessionId!).readOnly, true);
 });
+
+test('handoff waits for a slow pre-commit hook before publishing and transferring ownership', async (t) => {
+  const f = await fixture(t);
+  const hooks = await git(f.worktree.worktree, ['rev-parse', '--git-path', 'hooks']);
+  await writeFile(
+    path.resolve(f.worktree.worktree, hooks, 'pre-commit'),
+    '#!/bin/sh\nsleep 31 && git config --local relay.hookFinished yes\n',
+    { mode: 0o755 },
+  );
+  const handoff = await f.create();
+  assert.equal(handoff.status, 'awaiting_ack');
+  assert.equal(await git(f.repo, ['config', '--local', 'relay.hookFinished']), 'yes');
+  assert.equal(
+    await git(f.remote, ['rev-parse', 'refs/heads/' + f.worktree.branch]),
+    handoff.commitSha,
+  );
+  assert.equal(f.task().assignedTo, f.sender.id);
+  await f.handoffs.accept(handoff.id);
+  assert.equal(f.task().assignedTo, f.recipient.id);
+});

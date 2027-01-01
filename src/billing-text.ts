@@ -359,6 +359,8 @@ const english: Record<string, string> = {
 // The billing API also returns English messages. Keep the wire text intact for other clients.
 const vietnamese = new Map(Object.entries(english).map(([vi, en]) => [en, vi]));
 const serverErrors: Record<string, string> = {
+  'RELAY is finishing a safe update. Retry after it restarts.':
+    'RELAY đang hoàn tất bản cập nhật an toàn. Hãy thử lại sau khi RELAY khởi động lại.',
   'Use a name, valid email and a password with 12–128 characters.':
     'Nhập tên, email hợp lệ và mật khẩu dài từ 12 đến 128 ký tự.',
   'This email domain is reserved.': 'Tên miền email này đã được dành riêng.',
