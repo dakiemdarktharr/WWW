@@ -47,6 +47,28 @@ test('Plans translates English server errors in Vietnamese and preserves the ori
   );
   messages.push(
     'Request failed (403)',
+    // Responses from the request guards, session refresh, registration and bank form.
+    'Missing or invalid local request token.',
+    'Your local session expired. Reload the workspace.',
+    'Use the authenticated workspace gateway.',
+    'Use the canonical RELAY website for sign-in and machine connections.',
+    'Cross-origin requests are not allowed.',
+    'A verified workspace origin is required.',
+    'Cross-site requests are not allowed.',
+    'RELAY only accepts requests to its local address.',
+    'Use application/json for workspace changes.',
+    'Open this workspace in RELAY Desktop.',
+    'A verified application origin is required.',
+    'Failed to create user',
+    'Failed to create session',
+    'Invalid origin',
+    'Missing or null Origin',
+    'Account operation unavailable.',
+    'accountNumber: Too big: expected string to have <=40 characters; reference: Too big: expected string to have <=80 characters',
+    'id: Invalid UUID',
+    'accountNumber: Too big: expected string to have <=40 characters',
+    'reference: Too big: expected string to have <=80 characters',
+    'amountVnd: Too big: expected int to be <=9007199254740991; amountVnd: Too big: expected int to be <=9007199254740991',
     'This email domain is reserved.',
     'User already exists. Use another email.',
   );
@@ -64,6 +86,16 @@ test('Plans translates English server errors in Vietnamese and preserves the ori
     assert.equal(
       tr('Too many billing requests. Try again later.'),
       'Có quá nhiều yêu cầu thanh toán. Hãy thử lại sau.',
+    );
+    assert.equal(
+      tr('Missing or invalid local request token.'),
+      'Phiên làm việc đã thay đổi. Tải lại trang rồi thử lại.',
+    );
+    assert.equal(
+      tr(
+        'accountNumber: Too big: expected string to have <=40 characters; reference: Too big: expected string to have <=80 characters',
+      ),
+      'Số tài khoản nhận không được dài quá 40 ký tự. Nội dung chuyển khoản không được dài quá 80 ký tự.',
     );
     assert.equal(tr('Unrecognized message'), 'Unrecognized message');
   } finally {

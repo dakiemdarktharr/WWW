@@ -359,6 +359,33 @@ const english: Record<string, string> = {
 // The billing API also returns English messages. Keep the wire text intact for other clients.
 const vietnamese = new Map(Object.entries(english).map(([vi, en]) => [en, vi]));
 const serverErrors: Record<string, string> = {
+  'Missing or invalid local request token.':
+    'Phiên làm việc đã thay đổi. Tải lại trang rồi thử lại.',
+  'Your local session expired. Reload the workspace.':
+    'Phiên làm việc đã hết hạn. Hãy tải lại trang.',
+  'Use the authenticated workspace gateway.':
+    'Hãy mở không gian làm việc qua cổng truy cập đã xác thực.',
+  'Use the canonical RELAY website for sign-in and machine connections.':
+    'Hãy dùng trang RELAY chính thức để đăng nhập và kết nối máy.',
+  'Cross-origin requests are not allowed.':
+    'Không thể gửi yêu cầu từ nguồn khác. Hãy mở lại trang Kivuno chính thức.',
+  'A verified workspace origin is required.':
+    'Không xác minh được nguồn yêu cầu. Hãy mở lại không gian làm việc.',
+  'Cross-site requests are not allowed.':
+    'Không thể gửi yêu cầu từ trang web khác. Hãy mở lại Kivuno.',
+  'RELAY only accepts requests to its local address.':
+    'RELAY chỉ nhận yêu cầu gửi đến địa chỉ cục bộ.',
+  'Use application/json for workspace changes.':
+    'Yêu cầu thay đổi không gian làm việc phải dùng định dạng application/json.',
+  'Open this workspace in RELAY Desktop.': 'Hãy mở không gian làm việc này trong RELAY Desktop.',
+  'A verified application origin is required.':
+    'Không xác minh được nguồn yêu cầu. Hãy mở lại ứng dụng.',
+  'Failed to create user': 'Chưa tạo được tài khoản. Hãy thử lại.',
+  'Failed to create session': 'Chưa tạo được phiên đăng nhập. Hãy đăng nhập lại.',
+  'Invalid origin': 'Nguồn yêu cầu không hợp lệ. Hãy mở lại trang Kivuno.',
+  'Missing or null Origin': 'Thiếu thông tin về nguồn yêu cầu. Hãy mở lại trang Kivuno.',
+  'Account operation unavailable.': 'Chưa thực hiện được thao tác với tài khoản. Hãy thử lại sau.',
+  'id: Invalid UUID': 'Mã đơn không hợp lệ. Kiểm tra lại liên kết.',
   'RELAY is finishing a safe update. Retry after it restarts.':
     'RELAY đang hoàn tất bản cập nhật an toàn. Hãy thử lại sau khi RELAY khởi động lại.',
   'Use a name, valid email and a password with 12–128 characters.':
@@ -470,7 +497,27 @@ const serverErrors: Record<string, string> = {
   'This payment intent has already been applied.': 'Yêu cầu thanh toán này đã được áp dụng.',
 };
 
+// The server joins field validation errors and can report the same constraint twice.
+const bankFields = new Map([
+  [
+    'accountNumber: Too big: expected string to have <=40 characters',
+    'Số tài khoản nhận không được dài quá 40 ký tự.',
+  ],
+  [
+    'reference: Too big: expected string to have <=80 characters',
+    'Nội dung chuyển khoản không được dài quá 80 ký tự.',
+  ],
+  [
+    'amountVnd: Too big: expected int to be <=9007199254740991',
+    'Số tiền vượt quá giới hạn cho phép.',
+  ],
+]);
+
 function translateServerError(text: string) {
+  if (/^(?:accountNumber|reference|amountVnd): /.test(text)) {
+    const fields = text.split('; ').map((message) => bankFields.get(message));
+    if (fields.every(Boolean)) return [...new Set(fields)].join(' ');
+  }
   const limit = /^This plan supports up to (\d+) active profiles\.$/.exec(text);
   if (limit) return 'Gói này hỗ trợ tối đa ' + limit[1] + ' hồ sơ đang hoạt động.';
   const failure = /^Request failed \((\d{3})\)$/.exec(text);
