@@ -213,6 +213,59 @@ async function member() {
     'sign-up: refused in words, the form stays; then one account, also when its wallet step fails',
   );
 
+  // Another tab can renew the session while this one still has the old request token.
+  const profiles = Array.from({ length: 4 }, (_, i) => ({
+    reservationId: 'reservation-' + i,
+    profileId: 'profile-' + i,
+    deviceId: 'test-device',
+    provider: 'codex',
+    name: 'Fixture ' + i,
+    selected: i < 3,
+  }));
+  await page.route('**/api/billing/profiles', (route) =>
+    route.fulfill({
+      json: { tier: 'free', limit: 3, profiles },
+    }),
+  );
+  let attempts = 0;
+  const invalidToken = 'Missing or invalid local request token.';
+  await page.route('**/api/billing/profiles/select', (route) => {
+    attempts++;
+    return route.fulfill({ status: 403, json: { error: invalidToken } });
+  });
+  await page.goto(origin + '/billing');
+  await page.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  const profile = page.getByRole('checkbox', { name: /Fixture 0/ });
+  await expect(profile).toBeChecked();
+  await profile.click();
+  const profileError = page.locator('.billing-plan-actions').getByRole('alert');
+  await expect(profileError).toHaveText('Phiên làm việc đã thay đổi. Tải lại trang rồi thử lại.');
+  await expect(profile).toBeChecked();
+  await page.getByRole('button', { name: 'Switch to English' }).click();
+  await expect(profileError).toHaveText(invalidToken);
+  assert.equal(attempts, 1);
+  await page.unroute('**/api/billing/profiles');
+  await page.unroute('**/api/billing/profiles/select');
+  checks.push('Plans: a rejected profile change stays unapplied, localized and never replayed');
+
+  // A trial can be interrupted by a safe update after Plans has loaded.
+  await page.goto(origin + '/billing?plan=plus');
+  await page.getByRole('button', { name: 'Chuyển sang Tiếng Việt' }).click();
+  await page.route(
+    '**/api/billing/trial',
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: 'RELAY is finishing a safe update. Retry after it restarts.' },
+      }),
+    { times: 1 },
+  );
+  await page.getByRole('button', { name: 'Dùng thử 30 ngày · Plus' }).click();
+  await expect(page.locator('.billing-panel').getByRole('alert')).toHaveText(
+    'RELAY đang hoàn tất bản cập nhật an toàn. Hãy thử lại sau khi RELAY khởi động lại.',
+  );
+  await page.getByRole('button', { name: 'Switch to English' }).click();
+
   // A paid plan (the built-in trial, no payment) stays paid through an outage.
   const trial = await page.evaluate(async () => {
     const { token } = await (await fetch('/api/session')).json();

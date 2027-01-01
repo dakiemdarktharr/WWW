@@ -48,6 +48,10 @@ export async function git(
     throw new DomainError((e.stderr || e.message).slice(0, 2000));
   }
 }
+// A commit may run the project's test suite in a hook. Keep ordinary queries short.
+export function commitWithHooks(cwd: string, args: string[]) {
+  return git(cwd, args, undefined, { timeout: 5 * 60_000 });
+}
 export async function validateRepo(input: string): Promise<string> {
   return prepareProjectRepo(input);
 }
@@ -88,9 +92,14 @@ export async function prepareProjectRepo(input: string, initializeGit = false): 
   return operation;
 }
 async function prepareResolvedProjectRepo(input: string, initializeGit: boolean): Promise<string> {
+  // Only the two probes below interpret Git diagnostics. Preserve the user's locale for hooks.
+  const probe = (cwd: string, args: string[]) =>
+    git(cwd, ['rev-parse', ...args], undefined, {
+      env: { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' },
+    });
   let root: string;
   try {
-    root = await git(input, ['rev-parse', '--show-toplevel']);
+    root = await probe(input, ['--show-toplevel']);
   } catch (error) {
     if (!/not a git repository/i.test((error as Error).message)) throw error;
     if (!initializeGit)
@@ -105,7 +114,7 @@ async function prepareResolvedProjectRepo(input: string, initializeGit: boolean)
   if (path.normalize(input).toLowerCase() !== path.normalize(actual).toLowerCase())
     throw new DomainError('Select the repository root, not a subfolder.', 400);
   try {
-    await git(actual, ['rev-parse', '--verify', 'HEAD']);
+    await probe(actual, ['--verify', 'HEAD']);
   } catch (error) {
     if (!/needed a single revision|ambiguous argument ['"]HEAD['"]/i.test((error as Error).message))
       throw error;
@@ -217,7 +226,7 @@ async function createInitialProjectCommit(root: string) {
       '--',
       ...safePaths.slice(index, index + 100),
     ]);
-  await git(root, [
+  await commitWithHooks(root, [
     '-c',
     'user.name=Kivuno',
     '-c',
@@ -499,7 +508,7 @@ export async function integrate(
   const workerChanges = await git(worktree, ['diff', '--cached', '--name-only']);
   options.assertCanIntegrate?.();
   if (workerChanges)
-    await git(worktree, [
+    await commitWithHooks(worktree, [
       '-c',
       'user.name=RELAY',
       '-c',
@@ -562,7 +571,7 @@ export async function integrate(
       );
     options.assertCanIntegrate?.();
     if (stagedChanges)
-      await git(repo, [
+      await commitWithHooks(repo, [
         '-c',
         'user.name=RELAY',
         '-c',

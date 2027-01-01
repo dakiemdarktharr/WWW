@@ -953,3 +953,56 @@ test('project commit hooks are honored and a scope violation rolls back only the
   );
   await assert.rejects(readFile(path.join(f.repo, 'outside.txt'), 'utf8'), /ENOENT/);
 });
+
+test('integration waits for a pre-commit hook longer than a Git query', async (t) => {
+  const f = await fixture(t);
+  const worker = await createWorktree(f.repo, f.storage, 'slow-hook-1234');
+  await writeFile(path.join(worker.worktree, 'shared.txt'), 'checked\n');
+  const hook = path.join(f.repo, '.git', 'hooks', 'pre-commit');
+  await writeFile(
+    hook,
+    '#!/bin/sh\nif [ "$(git branch --show-current)" != main ]; then sleep 31 && echo done > "$(git rev-parse --git-path hook-done)"; fi\n',
+  );
+  await chmod(hook, 0o755);
+  await integrate(f.repo, worker.worktree, worker.branch, 'Wait for checks');
+  const marker = await git(worker.worktree, ['rev-parse', '--git-path', 'hook-done']);
+  assert.equal((await readFile(path.resolve(worker.worktree, marker), 'utf8')).trim(), 'done');
+  assert.equal(await git(f.repo, ['show', 'HEAD:shared.txt']), 'checked');
+});
+
+test('localized Git diagnostics still offer to initialize folders and empty repositories', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'kivuno-git-locale-'));
+  const folder = path.join(root, 'project');
+  const original = process.env;
+  t.after(async () => {
+    process.env = original;
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  await mkdir(folder);
+  process.env = { ...original, LC_ALL: 'fr_FR.UTF-8', LANGUAGE: 'fr' };
+  // Some CI images have no translated catalogs. Simulate French diagnostics on those hosts too.
+  if (process.platform !== 'win32') {
+    const wrapper = path.join(root, 'git');
+    await writeFile(
+      wrapper,
+      `#!/bin/sh
+if [ "$LC_ALL" != C ] && [ "$1" = rev-parse ]; then
+  if [ "$2" = --show-toplevel ] && [ ! -d .git ]; then
+    echo "fatal: pas un dépôt git" >&2
+    exit 128
+  elif [ "$2" = --verify ]; then
+    echo "fatal: une seule révision est nécessaire" >&2
+    exit 128
+  fi
+fi
+PATH="$REAL_GIT_PATH" exec git "$@"
+`,
+      { mode: 0o755 },
+    );
+    process.env.REAL_GIT_PATH = original.PATH;
+    process.env.PATH = root + path.delimiter + original.PATH;
+  }
+  await assert.rejects(prepareProjectRepo(folder), /Start from a folder/);
+  await git(folder, ['init', '-b', 'main']);
+  await assert.rejects(prepareProjectRepo(folder), /no commits yet/);
+});

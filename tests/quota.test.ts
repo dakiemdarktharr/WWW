@@ -376,3 +376,90 @@ test('concurrent refreshes use one provider read and failures preserve an honest
   assert.doesNotMatch(f.quota.current(id).error!, /sensitive-token/);
   assert.throws(() => f.quota.assertCanRun(id, f.project.id));
 });
+
+test('a window above 100% cannot make a reserved account available', async (t) => {
+  const f = await fixture(t);
+  const id = f.members[0].id;
+  f.quota.ingest(id, {
+    ...usage(100),
+    rateLimits: { ...usage(100).rateLimits, secondary: { usedPercent: 5 } },
+  });
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /reserve/);
+  const quota = f.quota.ingest(id, { primary: { usedPercent: 101 } }, true);
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  assert.equal(quota.status, 'unknown');
+  assert.deepEqual(
+    quota.windows.map((w) => w.remainingPercent),
+    [95],
+  );
+  assert.equal(f.quota.ingest(id, { primary: { usedPercent: 10 } }, true).status, 'available');
+});
+
+test('an over-limit update by ID takes precedence over an older quota alias', async (t) => {
+  const f = await fixture(t),
+    id = f.members[0].id;
+  const bucket = { ...usage(5).rateLimits, secondary: { usedPercent: 5 } };
+  f.quota.ingest(id, { rateLimits: bucket, rateLimitsByLimitId: { codex: bucket } });
+  f.quota.ingest(
+    id,
+    { rateLimitsByLimitId: { codex: { limitId: 'codex', primary: { usedPercent: 101 } } } },
+    true,
+  );
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  const recovered = f.quota.ingest(id, { primary: { usedPercent: 10 } }, true);
+  assert.equal(recovered.status, 'available');
+  assert.deepEqual(
+    recovered.windows.map((w) => w.remainingPercent),
+    [90, 95],
+  );
+});
+
+test('a sparse secondary update cannot discard an over-limit primary from the quota alias', async (t) => {
+  const f = await fixture(t),
+    id = f.members[0].id;
+  const bucket = { ...usage(5).rateLimits, secondary: { usedPercent: 5 } };
+  f.quota.ingest(id, { rateLimits: bucket, rateLimitsByLimitId: { codex: bucket } });
+  f.quota.ingest(id, { primary: { usedPercent: 101 } }, true);
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  f.quota.ingest(id, { limitId: 'codex', secondary: { usedPercent: 10 } }, true);
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  const recovered = f.quota.ingest(
+    id,
+    { rateLimitsByLimitId: { codex: { primary: { usedPercent: 20 } } } },
+    true,
+  );
+  assert.equal(recovered.status, 'available');
+  assert.deepEqual(
+    recovered.windows.map((w) => w.remainingPercent),
+    [80, 90],
+  );
+});
+
+test('a full quota snapshot does not hide an over-limit window behind a matching alias', () => {
+  const bucket = usage(5).rateLimits;
+  const quota = normalizeQuota('account', {
+    rateLimits: bucket,
+    rateLimitsByLimitId: { codex: { ...bucket, primary: { usedPercent: 101 } } },
+  });
+  assert.equal(quota.status, 'unknown');
+});
+
+test('a sparse quota update keeps the over-limit reading when both forms arrive together', async (t) => {
+  const f = await fixture(t),
+    id = f.members[0].id;
+  const bucket = { ...usage(5).rateLimits, secondary: { usedPercent: 5 } };
+  f.quota.ingest(id, { rateLimits: bucket, rateLimitsByLimitId: { codex: bucket } });
+  f.quota.ingest(
+    id,
+    {
+      rateLimits: { limitId: 'codex', secondary: { usedPercent: 10 } },
+      rateLimitsByLimitId: { codex: { primary: { usedPercent: 101 } } },
+    },
+    true,
+  );
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  f.quota.ingest(id, { limitId: 'review', primary: { usedPercent: 5 } }, true);
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  f.quota.ingest(id, { rateLimitsByLimitId: { codex: { primary: { usedPercent: 10 } } } }, true);
+  assert.equal(f.quota.assertCanRun(id, f.project.id).status, 'available');
+});

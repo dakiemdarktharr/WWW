@@ -1,5 +1,5 @@
 import type { Member, Task, TaskDiff } from '../shared/types.ts';
-import { git, stageReviewedTree, taskDiff } from './git.ts';
+import { commitWithHooks, git, stageReviewedTree, taskDiff } from './git.ts';
 import { DomainError } from './store.ts';
 
 // A source file such as credentialsForm.tsx holds no credentials.
@@ -51,7 +51,7 @@ export async function checkpointProgress(
   await git(task.worktree, ['diff', '--check']);
   const reviewedTree = await stageReviewedTree(task.worktree, task.baseCommit, verifyReview);
   if (await git(task.worktree, ['diff', '--cached', '--name-only']))
-    await git(task.worktree, [
+    await commitWithHooks(task.worktree, [
       '-c',
       'user.name=RELAY',
       '-c',

@@ -301,6 +301,8 @@ const english: Record<string, string> = {
   'Dự án đang ghi biên nhận khác. Thử kiểm tra lại sau vài giây.':
     'Another receipt is being recorded. Check again in a few seconds.',
   'Hãy kiểm tra lại biên nhận.': 'Check the receipt again.',
+  'Fuji chưa phản hồi. Hãy thử tạo lại đơn sau ít phút.':
+    'Fuji is not responding. Try creating the order again in a few minutes.',
   'Mạng Fuji chưa sẵn sàng.': 'The Fuji network is not ready.',
   'Biên nhận trước đang chờ Fuji xác nhận. Thử lại sau.':
     'An earlier receipt is waiting for Fuji to confirm it. Try again later.',
@@ -356,9 +358,183 @@ const english: Record<string, string> = {
   'Gia hạn thêm 30 ngày': 'Renew for 30 more days',
 };
 
+// The billing API also returns English messages. Keep the wire text intact for other clients.
+const vietnamese = new Map(Object.entries(english).map(([vi, en]) => [en, vi]));
+const serverErrors: Record<string, string> = {
+  'Missing or invalid local request token.':
+    'Phiên làm việc đã thay đổi. Tải lại trang rồi thử lại.',
+  'Your local session expired. Reload the workspace.':
+    'Phiên làm việc đã hết hạn. Hãy tải lại trang.',
+  'Use the authenticated workspace gateway.':
+    'Hãy mở không gian làm việc qua cổng truy cập đã xác thực.',
+  'Use the canonical RELAY website for sign-in and machine connections.':
+    'Hãy dùng trang RELAY chính thức để đăng nhập và kết nối máy.',
+  'Cross-origin requests are not allowed.':
+    'Không thể gửi yêu cầu từ nguồn khác. Hãy mở lại trang Kivuno chính thức.',
+  'A verified workspace origin is required.':
+    'Không xác minh được nguồn yêu cầu. Hãy mở lại không gian làm việc.',
+  'Cross-site requests are not allowed.':
+    'Không thể gửi yêu cầu từ trang web khác. Hãy mở lại Kivuno.',
+  'RELAY only accepts requests to its local address.':
+    'RELAY chỉ nhận yêu cầu gửi đến địa chỉ cục bộ.',
+  'Use application/json for workspace changes.':
+    'Yêu cầu thay đổi không gian làm việc phải dùng định dạng application/json.',
+  'Open this workspace in RELAY Desktop.': 'Hãy mở không gian làm việc này trong RELAY Desktop.',
+  'A verified application origin is required.':
+    'Không xác minh được nguồn yêu cầu. Hãy mở lại ứng dụng.',
+  'Failed to create user': 'Chưa tạo được tài khoản. Hãy thử lại.',
+  'Failed to create session': 'Chưa tạo được phiên đăng nhập. Hãy đăng nhập lại.',
+  'Invalid origin': 'Nguồn yêu cầu không hợp lệ. Hãy mở lại trang Kivuno.',
+  'Missing or null Origin': 'Thiếu thông tin về nguồn yêu cầu. Hãy mở lại trang Kivuno.',
+  'Account operation unavailable.': 'Chưa thực hiện được thao tác với tài khoản. Hãy thử lại sau.',
+  'id: Invalid UUID': 'Mã đơn không hợp lệ. Kiểm tra lại liên kết.',
+  'RELAY is finishing a safe update. Retry after it restarts.':
+    'RELAY đang hoàn tất bản cập nhật an toàn. Hãy thử lại sau khi RELAY khởi động lại.',
+  'Use a name, valid email and a password with 12–128 characters.':
+    'Nhập tên, email hợp lệ và mật khẩu dài từ 12 đến 128 ký tự.',
+  'This email domain is reserved.': 'Tên miền email này đã được dành riêng.',
+  'User already exists.': 'Tài khoản này đã tồn tại.',
+  'User already exists. Use another email.': 'Tài khoản này đã tồn tại. Hãy dùng email khác.',
+  'Invalid email': 'Email không hợp lệ.',
+  'Invalid email or password': 'Email hoặc mật khẩu không đúng.',
+  'Sign in to Kivuno first.': 'Hãy đăng nhập Kivuno trước.',
+  'Sign in to your cloud workspace.': 'Đăng nhập vào không gian làm việc trên đám mây.',
+  'Kivuno cannot be reached. Check your connection and try again.':
+    'Không kết nối được với Kivuno. Kiểm tra kết nối mạng rồi thử lại.',
+  'Workspace unavailable. Try again.': 'Chưa mở được không gian làm việc. Hãy thử lại.',
+  'The request could not be completed.': 'Không thực hiện được yêu cầu.',
+  'Local receipt chain does not match.': 'Mạng của biên nhận cục bộ không khớp.',
+  'Local receipt journal does not match its signature.':
+    'Nhật ký biên nhận cục bộ không khớp với chữ ký.',
+  'Confirmed local receipt is missing from the ledger.':
+    'Không tìm thấy biên nhận cục bộ đã xác nhận trong sổ giao dịch.',
+  'Local receipt is pending. Check this order again.':
+    'Biên nhận cục bộ đang chờ xác nhận. Kiểm tra lại đơn này.',
+  'Local transaction does not match the simulated receipt.':
+    'Giao dịch cục bộ không khớp với biên nhận mô phỏng.',
+  'The recorded order changed.': 'Đơn đã ghi nhận có thay đổi.',
+  'Local demo only.': 'Chỉ dùng trong bản demo cục bộ.',
+  'Sign in to view the receipt.': 'Đăng nhập để xem biên nhận.',
+  'Paid bank demo order not found.': 'Không tìm thấy đơn đã thanh toán qua ngân hàng mô phỏng.',
+  'Sign in to use Kivuno billing.': 'Đăng nhập để quản lý gói và thanh toán trên Kivuno.',
+  'Too many billing requests. Try again later.':
+    'Có quá nhiều yêu cầu thanh toán. Hãy thử lại sau.',
+  'The linked wallet changed. Reload billing before continuing.':
+    'Ví liên kết đã thay đổi. Tải lại trang thanh toán trước khi tiếp tục.',
+  'Wait until the current paid term ends before changing wallets.':
+    'Hãy đợi kỳ trả phí hiện tại kết thúc rồi đổi ví.',
+  'Verify the pending payment or wait for its intent to expire.':
+    'Xác minh giao dịch đang chờ hoặc đợi yêu cầu thanh toán hết hạn.',
+  'Wallet account changed.': 'Tài khoản dùng ví đã thay đổi.',
+  'Choose each provider profile once.': 'Chỉ chọn mỗi hồ sơ nhà cung cấp một lần.',
+  'Choose only provider profiles belonging to your account.':
+    'Chỉ chọn hồ sơ nhà cung cấp thuộc tài khoản của bạn.',
+  'Provider profile reservation was not found. Reserve it again.':
+    'Không tìm thấy chỗ đã giữ cho hồ sơ nhà cung cấp. Hãy giữ chỗ lại.',
+  'This profile is locked by the current plan quota.':
+    'Hồ sơ này bị khóa do giới hạn của gói hiện tại.',
+  'Duplicate provider profile IDs were supplied.': 'Mã hồ sơ nhà cung cấp bị trùng.',
+  'Enter a valid EVM wallet address.': 'Nhập địa chỉ ví EVM hợp lệ.',
+  'Wallet challenge is invalid or already used.':
+    'Yêu cầu xác minh ví không hợp lệ hoặc đã được sử dụng.',
+  'Wallet challenge expired. Create a new one.': 'Yêu cầu xác minh ví đã hết hạn. Tạo yêu cầu mới.',
+  'Wallet signature is invalid.': 'Chữ ký ví không hợp lệ.',
+  'Signature does not match the new wallet.': 'Chữ ký không khớp với ví mới.',
+  'Changing wallets requires signatures from both the current and new wallet.':
+    'Để đổi ví, hãy ký bằng cả ví hiện tại và ví mới.',
+  'Current wallet signature is invalid.': 'Chữ ký của ví hiện tại không hợp lệ.',
+  'Current wallet signature does not match.': 'Chữ ký không khớp với ví hiện tại.',
+  'Cannot verify the old Fuji wallet right now. Retry later.':
+    'Chưa xác minh được ví Fuji cũ. Hãy thử lại sau.',
+  'Cannot verify the old Fuji subscription. Retry later.':
+    'Chưa xác minh được gói cũ trên Fuji. Hãy thử lại sau.',
+  'The old wallet still has an active Fuji subscription.':
+    'Ví cũ vẫn còn gói đang hoạt động trên Fuji.',
+  'Fuji must be configured to check the previous payment.':
+    'Cần cấu hình Fuji để kiểm tra lần thanh toán trước.',
+  'Wallet binding changed while this request was open. Create a new challenge.':
+    'Liên kết ví đã thay đổi trong lúc xử lý yêu cầu. Tạo yêu cầu xác minh mới.',
+  'This wallet is already linked to another Kivuno account.':
+    'Ví này đã liên kết với tài khoản Kivuno khác.',
+  'Wait for Fuji to confirm the previous payment window closed.':
+    'Đợi Fuji xác nhận thời hạn thanh toán trước đã kết thúc.',
+  'Link a wallet before creating a payment.': 'Liên kết ví trước khi tạo yêu cầu thanh toán.',
+  'Fuji payment contract is not deployed or does not match its configuration.':
+    'Hợp đồng thanh toán Fuji chưa được triển khai hoặc không khớp với cấu hình.',
+  'Payment intent not found.': 'Không tìm thấy yêu cầu thanh toán.',
+  'This payment intent was already verified with another transaction.':
+    'Yêu cầu thanh toán này đã được xác minh bằng giao dịch khác.',
+  'Fuji payment contract is unavailable.': 'Hợp đồng thanh toán Fuji hiện chưa sẵn sàng.',
+  'Fuji RPC could not read this transaction. Retry shortly.':
+    'Fuji RPC chưa đọc được giao dịch này. Hãy thử lại sau ít phút.',
+  'No Fuji transaction was confirmed before this payment intent expired.':
+    'Không có giao dịch Fuji nào được xác nhận trước khi yêu cầu thanh toán hết hạn.',
+  'The Fuji transaction failed; no entitlement was granted.':
+    'Giao dịch Fuji thất bại. Kivuno chưa cấp quyền sử dụng gói.',
+  'Transaction chain, contract, or payer does not match this payment intent.':
+    'Mạng, hợp đồng hoặc người trả tiền không khớp với yêu cầu thanh toán.',
+  'Transaction calldata is invalid for the configured payment contract.':
+    'Dữ liệu giao dịch không hợp lệ với hợp đồng thanh toán đã cấu hình.',
+  'Transaction calldata does not match this payment intent.':
+    'Dữ liệu giao dịch không khớp với yêu cầu thanh toán.',
+  'Payment transaction was mined after the intent expired.':
+    'Giao dịch được ghi vào khối sau khi yêu cầu thanh toán hết hạn.',
+  'Expected one PlanPaid event from the configured contract.':
+    'Cần đúng một sự kiện PlanPaid từ hợp đồng đã cấu hình.',
+  'Payment event could not be decoded.': 'Không giải mã được sự kiện thanh toán.',
+  'Payment event does not match the server price, wallet, or plan.':
+    'Giá, ví hoặc gói trong sự kiện thanh toán không khớp với thông tin trên máy chủ.',
+  'Fuji USDC transfer to and from the payment contract is missing.':
+    'Thiếu giao dịch chuyển USDC vào hoặc ra khỏi hợp đồng thanh toán trên Fuji.',
+  'The payment contract did not mark this intent as used.':
+    'Hợp đồng thanh toán chưa đánh dấu yêu cầu này là đã sử dụng.',
+  'The configured contract does not show an active subscription.':
+    'Hợp đồng đã cấu hình không ghi nhận gói nào đang hoạt động.',
+  'Payment intent changed during verification.':
+    'Yêu cầu thanh toán đã thay đổi trong lúc xác minh.',
+  'This payment intent was already used by another transaction.':
+    'Giao dịch khác đã sử dụng yêu cầu thanh toán này.',
+  'This transaction log was already applied to another payment.':
+    'Bản ghi giao dịch này đã được dùng cho lần thanh toán khác.',
+  'This payment intent has already been applied.': 'Yêu cầu thanh toán này đã được áp dụng.',
+};
+
+// The server joins field validation errors and can report the same constraint twice.
+const bankFields = new Map([
+  [
+    'accountNumber: Too big: expected string to have <=40 characters',
+    'Số tài khoản nhận không được dài quá 40 ký tự.',
+  ],
+  [
+    'reference: Too big: expected string to have <=80 characters',
+    'Nội dung chuyển khoản không được dài quá 80 ký tự.',
+  ],
+  [
+    'amountVnd: Too big: expected int to be <=9007199254740991',
+    'Số tiền vượt quá giới hạn cho phép.',
+  ],
+]);
+
+function translateServerError(text: string) {
+  if (/^(?:accountNumber|reference|amountVnd): /.test(text)) {
+    const fields = text.split('; ').map((message) => bankFields.get(message));
+    if (fields.every(Boolean)) return [...new Set(fields)].join(' ');
+  }
+  const limit = /^This plan supports up to (\d+) active profiles\.$/.exec(text);
+  if (limit) return 'Gói này hỗ trợ tối đa ' + limit[1] + ' hồ sơ đang hoạt động.';
+  const failure = /^Request failed \((\d{3})\)$/.exec(text);
+  if (failure) return 'Yêu cầu thất bại (' + failure[1] + ')';
+  return vietnamese.get(text) ?? (Object.hasOwn(serverErrors, text) ? serverErrors[text] : text);
+}
+
 /** `{0}` and `{1}` in the text are replaced by the values, in order. */
 export function tr(text: string, ...values: unknown[]) {
-  const words = portalLocale() === 'en' ? (english[text] ?? text) : text;
+  const words =
+    portalLocale() === 'en'
+      ? Object.hasOwn(english, text)
+        ? english[text]
+        : text
+      : translateServerError(text);
   return words.replace(/\{(\d)\}/g, (_, index) => String(values[Number(index)]));
 }
 
