@@ -376,3 +376,21 @@ test('concurrent refreshes use one provider read and failures preserve an honest
   assert.doesNotMatch(f.quota.current(id).error!, /sensitive-token/);
   assert.throws(() => f.quota.assertCanRun(id, f.project.id));
 });
+
+test('a window above 100% cannot make a reserved account available', async (t) => {
+  const f = await fixture(t);
+  const id = f.members[0].id;
+  f.quota.ingest(id, {
+    ...usage(100),
+    rateLimits: { ...usage(100).rateLimits, secondary: { usedPercent: 5 } },
+  });
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /reserve/);
+  const quota = f.quota.ingest(id, { primary: { usedPercent: 101 } }, true);
+  assert.throws(() => f.quota.assertCanRun(id, f.project.id), /unknown/);
+  assert.equal(quota.status, 'unknown');
+  assert.deepEqual(
+    quota.windows.map((w) => w.remainingPercent),
+    [95],
+  );
+  assert.equal(f.quota.ingest(id, { primary: { usedPercent: 10 } }, true).status, 'available');
+});

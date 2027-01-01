@@ -105,14 +105,19 @@ export async function privateDirectory(directory: string) {
   if ((await lstat(directory)).isSymbolicLink())
     throw new Error('Private storage must not be a symbolic link.');
   if (process.platform === 'win32') {
-    const { stdout } = await exec('whoami.exe', ['/user', '/fo', 'csv', '/nh'], {
-      windowsHide: true,
-    });
+    const system32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+    const { stdout } = await exec(
+      path.join(system32, 'whoami.exe'),
+      ['/user', '/fo', 'csv', '/nh'],
+      {
+        windowsHide: true,
+      },
+    );
     const sid = stdout.match(/S-1-5-\d+(?:-\d+)+/)?.[0];
     if (!sid)
       throw new Error('Cannot determine the Windows user for credential directory permissions.');
     await exec(
-      'icacls.exe',
+      path.join(system32, 'icacls.exe'),
       [await realpath(directory), '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`],
       { windowsHide: true },
     );

@@ -42,6 +42,7 @@ export function normalizeQuota(
   const primary = object(data.rateLimits);
   if (Object.keys(primary).length) buckets.set(primary.limitId || 'default', primary);
   const windows: QuotaWindow[] = [];
+  let overLimit = false;
   let hardBlocked = data.ordinaryUsageAllowed === false;
   for (const [id, bucket] of buckets) {
     const limit = object(bucket);
@@ -51,10 +52,14 @@ export function normalizeQuota(
       if (
         typeof value.usedPercent !== 'number' ||
         !Number.isFinite(value.usedPercent) ||
-        value.usedPercent < 0 ||
-        value.usedPercent > 100
+        value.usedPercent < 0
       )
         continue;
+      if (value.usedPercent > 100) {
+        // Dropping this window alone could make an exhausted account look available.
+        overLimit = true;
+        continue;
+      }
       const minutes =
         typeof value.windowDurationMins === 'number' &&
         Number.isFinite(value.windowDurationMins) &&
@@ -87,7 +92,7 @@ export function normalizeQuota(
       typeof data.ordinaryUsageAllowed === 'boolean' ? data.ordinaryUsageAllowed : null,
     status: hardBlocked
       ? 'blocked'
-      : !windows.length
+      : overLimit || !windows.length
         ? 'unknown'
         : windows.some((window) => window.remainingPercent <= 50)
           ? 'reserve'
