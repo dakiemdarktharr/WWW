@@ -30,6 +30,22 @@ import type { CloudUser } from './cloud-auth.ts';
 
 const CHAIN = 43113;
 const PERIOD = 30 * 86400_000;
+// Preserve the HTTP status from the app error handler. Ethers also forwards
+// socket and DNS failures directly from Node.
+const quoteNetworkErrors = new Map([
+  ['TIMEOUT', 503],
+  ['NETWORK_ERROR', 503],
+  ['SERVER_ERROR', 503],
+  ['ECONNRESET', 500],
+  ['ECONNREFUSED', 500],
+  ['ETIMEDOUT', 500],
+  ['EHOSTUNREACH', 500],
+  ['ENETUNREACH', 500],
+  ['ENOTFOUND', 500],
+  ['EAI_AGAIN', 500],
+  ['EPIPE', 500],
+  ['ECONNABORTED', 500],
+]);
 type Plan = 'plus' | 'max';
 type Order = {
   id: string;
@@ -175,10 +191,18 @@ export function registerSponsoredBilling(
       throw new DomainError('Ví tài khoản chưa sẵn sàng. Đăng nhập lại để tạo ví.', 409);
     if (!token || !treasury || !plans || !contractAddress)
       throw new DomainError('Chưa cấu hình hợp đồng KivunoPlans trên Fuji.', 503);
-    const startBlock = await provider.getBlockNumber();
-    const current = await plans.subscriptions(binding.address);
-    const previous =
-      current.paidUntil === 0n ? store.lookup<Term>('billingEntitlement', user.id) : null;
+    let startBlock: number;
+    let paidUntil: bigint;
+    try {
+      startBlock = await provider.getBlockNumber();
+      paidUntil = (await plans.subscriptions(binding.address)).paidUntil;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      const status = code && quoteNetworkErrors.get(code);
+      if (!status) throw error;
+      throw new DomainError('Fuji chưa phản hồi. Hãy thử tạo lại đơn sau ít phút.', status);
+    }
+    const previous = paidUntil === 0n ? store.lookup<Term>('billingEntitlement', user.id) : null;
     const previousPlan =
       previous && previous.paidUntil > Date.now() ? (previous.tier === 'plus' ? 1 : 2) : 0;
     const previousPaidUntil = previousPlan ? Math.floor(previous!.paidUntil / 1000) : 0;

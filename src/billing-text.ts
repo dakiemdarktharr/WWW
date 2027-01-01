@@ -301,6 +301,8 @@ const english: Record<string, string> = {
   'Dự án đang ghi biên nhận khác. Thử kiểm tra lại sau vài giây.':
     'Another receipt is being recorded. Check again in a few seconds.',
   'Hãy kiểm tra lại biên nhận.': 'Check the receipt again.',
+  'Fuji chưa phản hồi. Hãy thử tạo lại đơn sau ít phút.':
+    'Fuji is not responding. Try creating the order again in a few minutes.',
   'Mạng Fuji chưa sẵn sàng.': 'The Fuji network is not ready.',
   'Biên nhận trước đang chờ Fuji xác nhận. Thử lại sau.':
     'An earlier receipt is waiting for Fuji to confirm it. Try again later.',

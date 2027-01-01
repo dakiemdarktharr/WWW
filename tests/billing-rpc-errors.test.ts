@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { Wallet } from 'ethers';
+import { JsonRpcProvider, Wallet } from 'ethers';
 import { buildApp } from '../server/app.ts';
 import { createCloudIdentity } from '../server/cloud-auth.ts';
 import { Workspace } from '../server/service.ts';
@@ -78,16 +78,61 @@ test('a failing RPC never sends its address or key to a signed-in user', async (
   const session = await app.inject({ url: '/api/session', headers: { ...headers, cookie } });
   const id = signup.json().user.id;
   store.put('billingWallet', { id, ownerId: id, address: Wallet.createRandom().address });
-  const order = await app.inject({
-    method: 'POST',
-    url: '/api/billing/demo/order',
-    headers: {
-      ...headers,
-      cookie: `${cookie}; ${cookies(session.headers['set-cookie'])}`,
-      'x-relay-token': session.json().token,
-    },
-    payload: { plan: 'plus' },
-  });
+  const createOrder = () =>
+    app.inject({
+      method: 'POST',
+      url: '/api/billing/demo/order',
+      headers: {
+        ...headers,
+        cookie: `${cookie}; ${cookies(session.headers['set-cookie'])}`,
+        'x-relay-token': session.json().token,
+      },
+      payload: { plan: 'plus' },
+    });
+  const order = await createOrder();
   assert.equal(order.statusCode, 503, order.body);
   assert.doesNotMatch(order.body, /test-rpc-key|127\.0\.0\.1/);
+  for (const method of ['eth_blockNumber', 'eth_call']) {
+    for (const [code, message] of [
+      ['TIMEOUT', 'request timeout'],
+      ['NETWORK_ERROR', 'network changed'],
+      ['SERVER_ERROR', 'server response 503'],
+      ['ECONNRESET', 'socket hang up'],
+      ['ECONNREFUSED', 'connect ECONNREFUSED'],
+      ['ETIMEDOUT', 'connect ETIMEDOUT'],
+      ['EHOSTUNREACH', 'connect EHOSTUNREACH'],
+      ['ENETUNREACH', 'connect ENETUNREACH'],
+      ['ENOTFOUND', 'getaddrinfo ENOTFOUND'],
+      ['EAI_AGAIN', 'getaddrinfo EAI_AGAIN'],
+      ['EPIPE', 'write EPIPE'],
+      ['ECONNABORTED', 'connect ECONNABORTED'],
+      ['UNKNOWN_ERROR', 'request timeout'],
+    ]) {
+      await t.test(method + ' ' + code, async (t) => {
+        const transport = code.startsWith('E');
+        const calls: string[] = [];
+        t.mock.method(JsonRpcProvider.prototype, 'send', async (name: string) => {
+          calls.push(name);
+          if (name === method) {
+            if (transport) throw Object.assign(new Error(message), { code });
+            throw Object.assign(new Error('RPC failed at http://127.0.0.1/test-rpc-key'), {
+              code,
+              shortMessage: message,
+            });
+          }
+          return '0x1';
+        });
+        const result = await createOrder();
+        assert.deepEqual(calls, method === 'eth_call' ? ['eth_blockNumber', method] : [method]);
+        assert.equal(store.all('sponsoredOrder').length, 0);
+        assert.doesNotMatch(result.body, /test-rpc-key|127\.0\.0\.1/);
+        const known = code !== 'UNKNOWN_ERROR';
+        assert.equal(result.statusCode, known && !transport ? 503 : 500);
+        assert.equal(
+          result.json().error,
+          known ? 'Fuji chưa phản hồi. Hãy thử tạo lại đơn sau ít phút.' : message,
+        );
+      });
+    }
+  }
 });
